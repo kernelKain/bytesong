@@ -5,9 +5,11 @@ Encodes local files (0..64 KB) into playable 16-bit mono 16 kHz PCM .wav
 melodies and recovers the original bytes bit-for-bit from the audio waveform.
 """
 
+import argparse
 from array import array
 from collections import namedtuple
 from functools import lru_cache
+import hashlib
 import math
 from pathlib import Path
 import struct
@@ -213,3 +215,152 @@ def decode_pcm(samples: array, inspect_only: bool = False) -> tuple[FrameHeader,
         return header, _decode_nibbles(samples, HEADER_FRAMES, min(64, body_count), stride, edge), b""
     body_nibbles = _decode_nibbles(samples, HEADER_FRAMES, body_count, stride, edge)
     return header, body_nibbles[:64], unpack_payload(header, nibbles_to_bytes(body_nibbles))
+
+
+def _clip_path(path: Path, limit: int = 62) -> str:
+    """Middle-ellipsize long paths so every Swiss output row stays <= 80 cols."""
+    text = str(path)
+    if len(text) <= limit:
+        return text
+    head = (limit - 3) // 2
+    return f"{text[:head]}...{text[-(limit - 3 - head):]}"
+
+
+def _pitch_roll(nibbles: list[int], force_ascii: bool = False) -> str:
+    """Render up to 64 payload nibbles as a 1-line UTF-8 or ASCII pitch sparkline."""
+    if not nibbles:
+        return "(empty)"
+    palette = "._-=+*#%" if (force_ascii or "utf" not in (sys.stdout.encoding or "").lower()) else "▁▂▃▄▅▆▇█"
+    return "".join(palette[n // 2] for n in nibbles[:64])
+
+
+def _show(**fields: str) -> None:
+    """Print aligned Swiss key-value rows (10-char key + 1-space gutter, <= 80 cols)."""
+    for key, value in fields.items():
+        print(f"{key.upper():<10} {value}")
+
+
+def _read_input_bytes(path: Path) -> bytes:
+    """Read an input file while rejecting directories and > 64 KB files fast."""
+    if path.is_dir():
+        raise CodecError("io", f"path is a directory, not a file: {path}")
+    try:
+        size = path.stat().st_size
+        if size > MAX_INPUT_BYTES:
+            raise CodecError("limit", f"input exceeds {MAX_INPUT_BYTES} byte cap ({size} bytes)")
+        return path.read_bytes()
+    except OSError as exc:
+        raise CodecError("io", f"could not read {path}: {exc}") from exc
+
+
+def _write_output_bytes(path: Path, data: bytes) -> None:
+    """Write fully verified output bytes in one shot (never before validation passes)."""
+    try:
+        path.write_bytes(data)
+    except OSError as exc:
+        raise CodecError("io", f"could not write {path}: {exc}") from exc
+
+
+def _cmd_encode(args: argparse.Namespace) -> None:
+    """Encode a local file into a 16-bit mono pentatonic .wav melody."""
+    data = _read_input_bytes(args.input)
+    hdr, body_nibbles, pcm = encode_pcm(data, fast=args.fast)
+    write_wav_pcm(args.output, pcm)
+    enc = "zlib" if hdr.compressed else "raw"
+    _show(
+        action="encode", input=_clip_path(args.input), output=_clip_path(args.output),
+        mode="fast (22 ms/note)" if hdr.fast else "musical (50 ms/note)",
+        encoding=f"{enc} ({hdr.orig_len} B -> {hdr.payload_len} B)",
+        audio=f"{HEADER_NIBBLES + hdr.payload_len * 2} notes, {(len(pcm) // 2) / SAMPLE_RATE:.2f} s, 16 kHz mono",
+        crc32=f"{hdr.crc32:08x}", sha256=hashlib.sha256(data).hexdigest(),
+        roll=_pitch_roll(body_nibbles, args.ascii),
+    )
+
+
+def _cmd_decode(args: argparse.Namespace) -> None:
+    """Decode a bytesong .wav file back into the exact original file."""
+    hdr, _, data = decode_pcm(read_wav_pcm(args.wav))
+    _write_output_bytes(args.output, data)
+    enc = "zlib" if hdr.compressed else "raw"
+    _show(
+        action="decode", input=_clip_path(args.wav), output=_clip_path(args.output),
+        mode="fast (auto-detected)" if hdr.fast else "musical (auto-detected)",
+        encoding=f"{enc} ({hdr.payload_len} B -> {hdr.orig_len} B)",
+        crc32=f"{hdr.crc32:08x} (verified)", sha256=hashlib.sha256(data).hexdigest(),
+    )
+
+
+def _cmd_verify(args: argparse.Namespace) -> None:
+    """Verify a bytesong .wav decodes bit-for-bit identically to an original file."""
+    original = _read_input_bytes(args.input)
+    hdr, _, recovered = decode_pcm(read_wav_pcm(args.wav))
+    orig_sha, rec_sha = hashlib.sha256(original).hexdigest(), hashlib.sha256(recovered).hexdigest()
+    if recovered != original:
+        raise CodecError("mismatch", f"decoded bytes differ ({orig_sha[:12]} != {rec_sha[:12]})")
+    enc = "zlib" if hdr.compressed else "raw"
+    _show(
+        action="verify", input=_clip_path(args.input), audio=_clip_path(args.wav),
+        status="OK (verified)", bytes=f"{hdr.orig_len} B ({enc} payload {hdr.payload_len} B)",
+        crc32=f"{hdr.crc32:08x}", sha256=orig_sha,
+    )
+
+
+def _cmd_inspect(args: argparse.Namespace) -> None:
+    """Inspect bytesong .wav metadata and pitch roll without modifying any files."""
+    samples = read_wav_pcm(args.wav)
+    hdr, preview, _ = decode_pcm(samples, inspect_only=True)
+    body_notes = hdr.payload_len * 2
+    enc = "zlib" if hdr.compressed else "raw"
+    _show(
+        action="inspect", input=_clip_path(args.wav),
+        mode="fast (22 ms/note)" if hdr.fast else "musical (50 ms/note)",
+        encoding=f"{enc} (orig {hdr.orig_len} B, payload {hdr.payload_len} B)",
+        notes=f"{HEADER_NIBBLES + body_notes} ({HEADER_NIBBLES} header + {body_notes} body)",
+        duration=f"{len(samples) / SAMPLE_RATE:.2f} s ({len(samples)} frames @ 16 kHz)",
+        crc32=f"{hdr.crc32:08x}", roll=_pitch_roll(preview, args.ascii),
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build POSIX subcommand CLI grammar for encode, decode, verify, and inspect."""
+    desc = "Encode files (0..64 KB) into playable pentatonic .wav melodies and back."
+    parser = argparse.ArgumentParser(prog="bytesong", description=desc)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_enc = sub.add_parser("encode", help="encode a file into a pentatonic .wav melody")
+    p_enc.add_argument("input", type=Path, help="input file path (0..64 KB)")
+    p_enc.add_argument("-o", "--output", type=Path, required=True, help="output .wav path")
+    p_enc.add_argument("--fast", action="store_true", help="22 ms/note rapid arpeggio tempo")
+    p_enc.add_argument("--ascii", action="store_true", help="render pitch roll in plain ASCII")
+    p_enc.set_defaults(func=_cmd_encode)
+
+    p_dec = sub.add_parser("decode", help="decode a bytesong .wav back into original bytes")
+    p_dec.add_argument("wav", type=Path, help="input .wav path")
+    p_dec.add_argument("-o", "--output", type=Path, required=True, help="restored file path")
+    p_dec.set_defaults(func=_cmd_decode)
+
+    p_ver = sub.add_parser("verify", help="verify a .wav matches the original file bit-for-bit")
+    p_ver.add_argument("input", type=Path, help="original file path")
+    p_ver.add_argument("wav", type=Path, help="bytesong .wav path")
+    p_ver.set_defaults(func=_cmd_verify)
+
+    p_ins = sub.add_parser("inspect", help="inspect .wav metadata and pitch roll read-only")
+    p_ins.add_argument("wav", type=Path, help="bytesong .wav path")
+    p_ins.add_argument("--ascii", action="store_true", help="render pitch roll in plain ASCII")
+    p_ins.set_defaults(func=_cmd_inspect)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run CLI with a clean stderr error boundary and zero unhandled tracebacks."""
+    args = build_parser().parse_args(argv)
+    try:
+        args.func(args)
+    except CodecError as exc:
+        print(f"bytesong: error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
