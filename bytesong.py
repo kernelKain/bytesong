@@ -237,7 +237,8 @@ def decode_pcm(samples: array, inspect_only: bool = False) -> tuple[FrameHeader,
     """Demodulate 16-bit PCM samples into (FrameHeader, preview_nibbles, original_bytes).
 
     Validating the fixed-tempo header and exact expected frame count first
-    lets `inspect` finish in < 20 ms and rejects corrupt/truncated WAVs early.
+    lets `inspect` decode only the header and 64 preview notes, and rejects
+    corrupt/truncated WAVs before any body demodulation.
     """
     if len(samples) < HEADER_FRAMES:
         raise CodecError("truncated", f"audio too short for header ({len(samples)} < {HEADER_FRAMES} frames)")

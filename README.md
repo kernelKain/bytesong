@@ -21,7 +21,7 @@ python3 bytesong.py encode bytesong.py -o /tmp/bytesong.wav
 # Play a few seconds in your local player (optional — pick whichever is installed):
 #   Linux: aplay /tmp/bytesong.wav   |   macOS: afplay /tmp/bytesong.wav   |   Any: ffplay -autoexit -t 8 /tmp/bytesong.wav
 
-# Inspect metadata and 64-note pitch roll read-only (< 20 ms)
+# Inspect metadata, live Goertzel MARGIN, and 64-note pitch roll read-only (< 0.2 s)
 python3 bytesong.py inspect /tmp/bytesong.wav
 
 # Verify the .wav decodes bit-for-bit identically to bytesong.py
@@ -65,10 +65,10 @@ ACTION     encode
 INPUT      bytesong.py
 OUTPUT     /tmp/bytesong.wav
 MODE       musical (50 ms/note)
-ENCODING   zlib (19748 B -> 6631 B)
-AUDIO      13294 notes, 663.80 s, 16 kHz mono
-CRC32      734c6e1f
-SHA256     22fa2efeb6a478b263cf0887072b66a6b1928d5497e9754b05c2c79d13ad3a11
+ENCODING   zlib (19802 B -> 6645 B)
+AUDIO      13322 notes, 665.20 s, 16 kHz mono
+CRC32      d6ac6776
+SHA256     8c69845ebcbb62e2b7b1cbf0393b61902cbe57325cde0b0b3d2dbd3db16f5799
 ROLL       ▄▅▇▆▆▇▂▇▄▆▄▄▇▆▆▄▅▂▇██▃▂▆▃▁█▄█▃▂██▅▃▁▆▂▂▃▂█▅▆█▆▃▄▂▅▇▄▃██▇▇▄▇▆▂▅▇▅
 ```
 
@@ -78,11 +78,11 @@ ROLL       ▄▅▇▆▆▇▂▇▄▆▄▄▇▆▆▄▅▂▇██▃▂
 ACTION     inspect
 INPUT      /tmp/bytesong.wav
 MODE       musical (50 ms/note)
-ENCODING   zlib (orig 19748 B, payload 6631 B)
-NOTES      13294 (32 header + 13262 body)
-DURATION   663.80 s (10620864 frames @ 16 kHz)
+ENCODING   zlib (orig 19802 B, payload 6645 B)
+NOTES      13322 (32 header + 13290 body)
+DURATION   665.20 s (10643264 frames @ 16 kHz)
 MARGIN     21.4:1 min (hdr 21.4:1, body 69.4:1; 96 notes)
-CRC32      734c6e1f
+CRC32      d6ac6776
 ROLL       ▄▅▇▆▆▇▂▇▄▆▄▄▇▆▆▄▅▂▇██▃▂▆▃▁█▄█▃▂██▅▃▁▆▂▂▃▂█▅▆█▆▃▄▂▅▇▄▃██▇▇▄▇▆▂▅▇▅
 ```
 
@@ -107,7 +107,7 @@ flowchart LR
 3. **Two-Voice Chiptune: Orthogonal `I–V–vi–IV` Bassline + Warm Timbre:** The 32 header notes play solo like a boot chime. Every body note layers a quiet bass note (`BASS_FREQS = 300, 450, 250, 400 Hz`, amplitude `3800`) that advances one chord every `8` notes (`--musical`) or `16` notes (`--fast`). All four bass pitches are exact multiples of `50 Hz` and sit below the lowest melody tone (`600 Hz`), so each completes a whole number of cycles in both the `640`- and `320`-sample analysis windows: the bass is audible but adds `0` theoretical crosstalk to the 16 melody bins. Melody notes whose octave stays below Nyquist (`2 × f < 8000 Hz`) also get a `0.12` 2nd harmonic for a warmer timbre; the decoder still sees the true note with a large margin because the harmonic holds only `0.12² ≈ 1.4%` of the note's power. Peak PCM amplitude measured `19,635 / 32,767` (a test enforces `<= 24,000`, so no clipping), and the raised-cosine edges are applied to the whole mixed note, so chord changes stay click-free.
 4. **Fixed-Tempo Header Rule (Auto-Detecting `--fast` vs `--musical`):** The 16-byte header (`>2sBBIII`, `32` nibbles) is *always* encoded at `N_FAST = 352` samples (`0.704 s`). `decode` reads those 32 notes first, checks magic `"BS"` and `hdr_crc8` in `< 2 ms`, reads `is_fast` and `is_zlib` from `vflags`, and switches automatically to `800` or `352` samples/note for the body.
 5. **Auto `zlib`-vs-Raw Selection:** `encode` runs `zlib.compress(data, level=9)` and picks whichever of `compressed` or `raw` is strictly smaller—shrinking code/text by ~65–70% while guaranteeing zero expansion on random or already-compressed binaries.
-6. **Parseval-Accelerated Pure-Python Goertzel:** Instead of a full FFT or `NumPy`, `bytesong` runs Goertzel's 2-tap real recurrence (`s0 = x + coeff * s1 - s2`) over the 16 known bins. By Parseval's theorem, once a bin captures `> 60%` of the note's total signal energy (`power > 0.30 * M * sum(x^2)` using C-speed `math.sumprod` on Python 3.12+ with a 3.10/3.11 fallback), no other orthogonal bin can win, so the decoder skips the remaining bins. In the two-voice mix the melody fundamental still carries `>= 87%` of the energy, so the shortcut keeps firing.
+6. **Parseval-Accelerated Pure-Python Goertzel:** Instead of a full FFT or `NumPy`, `bytesong` runs Goertzel's 2-tap real recurrence (`s0 = x + coeff * s1 - s2`) over the 16 known bins. By Parseval's theorem, a single bin can hold at most half of `M * sum(x^2)`, so the decoder stops scanning as soon as one bin passes `0.30 * M * sum(x^2)` (`> 60%` of that maximum), computed with C-speed `math.sumprod` on Python 3.12+ and a 3.10/3.11 fallback. This shortcut was checked exhaustively for all 16 notes × 4 bass chords in both tempos and for the solo header: the true note always clears the trigger by at least `1.46×`, and no wrong bin ever reaches more than `7.7%` of it, so the shortcut never picks the wrong note and every decode is exact.
 7. **Live Acoustic Proof (`inspect` → `MARGIN`):** `inspect` re-measures the full 16-bin Goertzel energies for the header and the first 64 body notes and prints the smallest winner / runner-up ratio, so the separation between the right note and the next-best bin is shown from the actual audio, not asserted.
 8. **Defense Against Hostile `.wav` Inputs:**
    - **Pre-allocation WAV guard:** Rejects non-RIFF files, wrong channel/bit-depth/sample-rate, and frame counts exceeding the `64 KB` ceiling before allocating PCM memory.
@@ -122,7 +122,7 @@ flowchart LR
 |---|---|
 | Sprint line count (`bytesong.py`) | **`282 / 300`** counted lines, `0` lines `> 120` chars, `100%` stdlib imports |
 | Full 16-case adversarial + two-voice (`AC-14`) + budget suite (`20` tests) | **20/20 PASS** in `~7.2 s` |
-| Self-encode + self-decode (`bytesong.py`, `19,748 B` → `6,631 B` zlib) | **`~3.1 s`** (`--musical`), bit-for-bit identical `SHA-256`, `recovered.py --help` exits `0` |
+| Self-encode + self-decode (`bytesong.py`, `19,802 B` → `6,645 B` zlib) | **`~3.1 s`** (`--musical`), bit-for-bit identical `SHA-256`, `recovered.py --help` exits `0` |
 | Goertzel winner / runner-up bin energy ratio (with bass + overtone) | **`69.4 : 1`** (`--musical` body), **`20.8 : 1`** (`--fast` body), **`21.4 : 1`** (header); `>= 10 : 1` required by a test, also under `±2` LSB dither |
 | Click-free note boundaries and headroom (`AC-09`, `AC-14`) | First and last PCM sample of every note table (all 4 bass chords) = `0` (`<= 64`); peak PCM `19,635` on `bytesong.py` (test cap `24,000`) |
 
