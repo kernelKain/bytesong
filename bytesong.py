@@ -23,14 +23,16 @@ N_SLOW, A_SLOW, C_SLOW, N_MUSICAL, E_MUSICAL, N_FAST, E_FAST = 2400, 400, 640, 8
 HEADER_FRAMES, MAX_WAV_FRAMES = HEADER_NIBBLES * N_FAST, HEADER_NIBBLES * N_FAST + (MAX_INPUT_BYTES + 8) * 2 * N_SLOW
 # Orthogonal k * 25 Hz scales (exact integer cycles in 640 samples; synth sits on the 50 Hz grid).
 FREQS = (600, 675, 750, 900, 1000, 1200, 1350, 1500, 1800, 2000, 2400, 2700, 3000, 3600, 4000, 4800)
-# Each mood: (melody freqs, Nyquist-safe overtones as (harmonic, weight), ANSI accent rgb).
+# Each mood: (melody freqs, Nyquist-safe overtones as (harmonic, weight), ANSI accent rgb, drum kit).
 # 8bit uses odd harmonics (3rd, 5th) because that is what makes a square-ish NES pulse sound.
+# Drum kit = (kick tail Hz, snare noise share, hat decay in samples): clean pop, dusty lo-fi
+# (soft snare, long hat), NES noise-channel snare with a clicky hat, and a deep 808-style synth kick.
 MOODS = {
-    "bright": (FREQS, ((2, 0.12),), "56;189;248"),
-    "lofi": ((500,) + FREQS[:-1], ((2, 0.12),), "251;146;60"),
-    "8bit": (FREQS, ((3, 0.10), (5, 0.05)), "74;222;128"),
+    "bright": (FREQS, ((2, 0.12),), "56;189;248", (45, 0.7, 35)),
+    "lofi": ((500,) + FREQS[:-1], ((2, 0.12),), "251;146;60", (40, 0.5, 60)),
+    "8bit": (FREQS, ((3, 0.10), (5, 0.05)), "74;222;128", (60, 0.9, 18)),
     "synth": (tuple(50 * k for k in (10, 12, 14, 15, 18, 20, 24, 28, 30, 36, 40, 48, 56, 60, 72, 80)),
-              ((2, 0.10),), "232;121;249")}
+              ((2, 0.10),), "232;121;249", (35, 0.6, 50))}
 # Musical DNA from orig_crc32: 4 chord progressions of (b1, b2 in 50 Hz units, --slow melody shift) + 4 grooves.
 # Chord tones sit on the 50 Hz grid below 500 Hz, so they never land in a melody bin.
 PROGS = (((4, 6, 0), (6, 9, 3), (5, 8, 4), (4, 7, 2)), ((5, 8, 4), (4, 7, 2), (4, 6, 0), (6, 9, 3)),
@@ -124,30 +126,33 @@ def unpack_payload(hdr: FrameHeader, pay: bytes, key: str | None = None) -> byte
     return raw
 
 
-@functools.lru_cache(maxsize=8)
-def _drum_buf(kind: str) -> tuple[float, ...]:
-    """Synthesize attack-window K/S/H percussion (0..399, strictly outside Goertzel)."""
+@functools.lru_cache(maxsize=16)
+def _drum_buf(kind: str, mood: str = "bright") -> tuple[float, ...]:
+    """Synthesize attack-window K/S/H percussion (0..399, strictly outside Goertzel) for a mood's kit."""
+    kf, sn, hd = MOODS[mood][3]
+    # Kick: a sine whose pitch sweeps from kf + 105 Hz down to kf Hz, the classic electronic "boom".
     if kind == "K": return tuple(9000 * min(1, i / 16) * exp(-i / 140) * (1 - i / A_SLOW) * sin(
-        TAU_SR * 45 * i + 2 * pi * 0.84 * (1 - exp(-i / 128))) for i in range(A_SLOW))
+        TAU_SR * kf * i + 2 * pi * 0.84 * (1 - exp(-i / 128))) for i in range(A_SLOW))
     if kind not in "SH": return ()
     # Fixed-seed LCG noise: snares and hats sound identical on every run and every machine.
     st = 1337
     ns = [(st := (st * 1103515245 + 12345) & 0x7FFFFFFF) / 1073741824.0 - 1.0 for _ in range(320)]
-    if kind == "S": return tuple(5500*min(1, i/8)*exp(-i/75)*(.7*ns[i]+.3*sin(pi*i/40)) for i in range(320))
-    return tuple(3200 * min(1, i / 4) * exp(-i / 35) * 0.5 * (ns[i] - (ns[i - 1] if i else 0)) for i in range(160))
+    if kind == "S": return tuple(5500*min(1, i/8)*exp(-i/75)*(sn*ns[i]+(1-sn)*sin(pi*i/40)) for i in range(320))
+    return tuple(3200 * min(1, i / 4) * exp(-i / hd) * 0.5 * (ns[i] - (ns[i - 1] if i else 0)) for i in range(160))
 
 
 @functools.lru_cache(maxsize=160)
-def _note_table(n: int, e: int, dyad=(0, 0), mood="bright", drum=".") -> tuple[bytes, ...]:
+def _note_table(n: int, e: int, dyad=(0, 0), mood="bright", drum=".", gain=1.0) -> tuple[bytes, ...]:
     """Precompute 16 raised-cosine / ADSR note PCM buffers for O(N) multi-mood synthesis."""
-    (freqs, harms, _), dec, t, is_s = MOODS[mood], SLOW_DECAYS[MOOD_NAMES.index(mood)], TAU_SR, n == N_SLOW
+    (freqs, harms, _, _), dec, t, is_s = MOODS[mood], SLOW_DECAYS[MOOD_NAMES.index(mood)], TAU_SR, n == N_SLOW
     # Every note starts and ends at ~0 (no clicks); --slow holds flat over the core, then a mood-shaped release.
     env = [0.5*(1-cos(pi*i/A_SLOW)) if i < A_SLOW else (1.0 if i < 1040 else exp(-dec*(u := (i-1040)/1360))*(1-u))
            for i in range(n)] if is_s else [0.5*(1-cos(pi*d/e)) if (d := min(i, n-1-i)) < e else 1.0 for i in range(n)]
-    # Two-note chord pad; header notes pass dyad (0, 0) and stay a clean solo chime.
-    bg, db = [2200.0 * (sin(t * dyad[0] * i) + sin(t * dyad[1] * i)) for i in range(n)], _drum_buf(drum) if is_s else ()
-    return tuple(_le16(array("h", (int(round(env[i] * (15500.0 * ((600.0 / f) ** 0.2) * (sin(t * f * i) + sum(
-        w * sin(h * t * f * i) for h, w in harms if h * f < 8000)) + bg[i]) + (db[i] if i < len(db) else 0)))
+    # Two-note chord pad (dyad (0, 0) = solo chime) plus the mood's drum hit in the --slow attack window.
+    bg, db = [2200.0 * (sin(t * dyad[0] * i) + sin(t * dyad[1] * i)) for i in range(n)], _drum_buf(drum, mood)
+    # `gain` scales the whole note: loudness changes, but Goertzel's argmax and Parseval ratios are scale-invariant.
+    return tuple(_le16(array("h", (int(round(gain * env[i] * (15500.0 * ((600.0 / f) ** 0.2) * (sin(t * f * i) + sum(
+        w * sin(h * t * f * i) for h, w in harms if h * f < 8000)) + bg[i]) + gain * (db[i] if i < len(db) else 0)))
         for i in range(n)))).tobytes() for f in freqs)
 
 
@@ -155,11 +160,14 @@ def encode_pcm(data: bytes, fast=False, key=None, mood="bright", slow=False):
     """Encode raw bytes into header metadata, body nibbles, and 16-bit mono PCM."""
     hdr, hb, pay = pack_frame(data, fast=fast, key=key, mood=mood, slow=slow)
     s, o, _, cl = _geom(hdr)
-    nb, hp = bytes_to_nibbles(pay), b"".join(_note_table(N_FAST, E_FAST)[n] for n in bytes_to_nibbles(hb))
-    pr, gr, body = PROGS[hdr.crc32 & 3], GROOVES[(hdr.crc32 >> 2) & 3], []
+    pr, gr, body, nb = PROGS[hdr.crc32 & 3], GROOVES[(hdr.crc32 >> 2) & 3], [], bytes_to_nibbles(pay)
+    # The header chime plays over the song's first chord, so the song opens on a pad instead of a bare chirp.
+    hp = b"".join(_note_table(N_FAST, E_FAST, (pr[0][0] * 50, pr[0][1] * 50))[n] for n in bytes_to_nibbles(hb))
     for i, n in enumerate(nb):
         b1, b2, shift = pr[(i // cl) & 3]
-        tbl = _note_table(s, o, (b1 * 50, b2 * 50), hdr.mood, gr[i & 7] if hdr.slow else ".")
+        # Bar downbeats play at full level, other notes at 0.85x, and the final bar fades to 0.5x as an outro.
+        g = round((1.0 if i % cl == 0 else 0.85) * (1 - 0.5 * max(0, i + cl + 1 - len(nb)) / cl), 3)
+        tbl = _note_table(s, o, (b1 * 50, b2 * 50), hdr.mood, gr[i & 7] if hdr.slow else ".", g)
         # --slow melody follows the chord ((n + shift) & 15); decode_pcm subtracts the same shift.
         body.append(tbl[(n + shift * hdr.slow) & 15])
     return hdr, nb, hp + b"".join(body)
@@ -275,7 +283,7 @@ def _read_in(path: Path) -> bytes:
 def _play_wav(path: Path, no_audio: bool = False) -> None:
     """Render a live 20 FPS 16-bar Goertzel beat visualizer synced to OS audio playback."""
     hdr, _, _ = decode_pcm(samples := read_wav_pcm(path), inspect_only=True)
-    dur, (st, off, core, cl), (freqs, _, rgb) = len(samples) / SAMPLE_RATE, _geom(hdr), MOODS[hdr.mood]
+    dur, (st, off, core, cl), (freqs, _, rgb, _) = len(samples) / SAMPLE_RATE, _geom(hdr), MOODS[hdr.mood]
     pr, gr, ansi, tty = PROGS[hdr.crc32 & 3], GROOVES[(hdr.crc32 >> 2) & 3], _use_ansi(), sys.stdout.isatty()
     pls = (("afplay",), ("pw-play",), ("aplay", "-q"), ("ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"))
     cmd = next(([c, *f, str(path)] for c, *f in pls if tty and not no_audio and shutil.which(c)), None)

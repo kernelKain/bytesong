@@ -410,7 +410,7 @@ class TestCLIAdversarial(unittest.TestCase):
                 return True
 
         with tempfile.TemporaryDirectory() as tmp:
-            for mood, (_, _, rgb) in bytesong.MOODS.items():
+            for mood, (_, _, rgb, _) in bytesong.MOODS.items():
                 wav = Path(tmp) / f"{mood}.wav"
                 tty_out = FakeTTY()
                 with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(tty_out):

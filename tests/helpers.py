@@ -74,6 +74,15 @@ def min_margin(samples, start, count, stride, edge, coeffs=None, core=0) -> floa
     return min(margins, default=float("inf"))
 
 
+def expected_gain(i: int, count: int, chord_len: int) -> float:
+    """Spec for note loudness: bar downbeats 1.0x, other notes 0.85x, final bar fading linearly to 0.5x."""
+    gain = 1.0 if i % chord_len == 0 else 0.85
+    into_last_bar = i - (count - chord_len) + 1
+    if into_last_bar > 0:
+        gain *= 1 - 0.5 * into_last_bar / chord_len
+    return round(gain, 3)
+
+
 def chord_dyads() -> list[tuple[int, int]]:
     """Every distinct two-note chord pad (Hz) used by the Musical DNA progressions."""
     return sorted({(b1 * 50, b2 * 50) for prog in bytesong.PROGS for b1, b2, _ in prog})

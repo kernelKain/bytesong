@@ -76,12 +76,21 @@ class TestAcoustic(unittest.TestCase):
                     self.assertEqual(recovered, payload)
 
     def _assert_chord_pads(self, hdr, nibbles, pcm, mood, stride, edge) -> None:
-        """Each body note is exactly its bar's chord-pad table entry, and the pad tones are really there."""
-        prog, chord_len, core = bytesong.PROGS[hdr.crc32 & 3], (16 if hdr.fast else 8), stride - 2 * edge
+        """Header = intro pad on chord 1; each body note = its bar's pad, groove hit, shift, and accent/fade gain."""
+        prog, chord_len, core = bytesong.PROGS[hdr.crc32 & 3], bytesong._geom(hdr)[3], bytesong._geom(hdr)[2]
+        groove = bytesong.GROOVES[(hdr.crc32 >> 2) & 3]
+        intro = bytesong._note_table(bytesong.N_FAST, bytesong.E_FAST, (prog[0][0] * 50, prog[0][1] * 50))
+        hdr_pcm = pcm[: bytesong.HEADER_FRAMES * 2]
+        for j in range(bytesong.HEADER_NIBBLES):
+            chunk = hdr_pcm[j * bytesong.N_FAST * 2 : (j + 1) * bytesong.N_FAST * 2]
+            self.assertIn(chunk, intro, f"header note {j} is not an intro-pad chime")
         for i, nib in enumerate(nibbles):
-            b1, b2, _ = prog[(i // chord_len) & 3]
+            b1, b2, shift = prog[(i // chord_len) & 3]
             off = (bytesong.HEADER_FRAMES + i * stride) * 2
-            note = bytesong._note_table(stride, edge, (b1 * 50, b2 * 50), mood, ".")[nib]
+            gain = helpers.expected_gain(i, len(nibbles), chord_len)
+            drum = groove[i & 7] if hdr.slow else "."
+            table = bytesong._note_table(stride, edge, (b1 * 50, b2 * 50), mood, drum, gain)
+            note = table[(nib + shift * hdr.slow) & 15]
             self.assertEqual(pcm[off : off + stride * 2], note, f"note {i} is not its bar's chord-pad entry")
         for b1, b2, _ in prog:
             pad = array("h", bytesong._note_table(stride, edge, (b1 * 50, b2 * 50), mood, ".")[0])
@@ -117,12 +126,7 @@ class TestAcoustic(unittest.TestCase):
                         self.assertLessEqual(abs(samples[off]), 64)
                         self.assertLessEqual(abs(samples[off + stride - 1]), 64)
 
-                    # Header stays a solo chime: no chord-pad energy at any pad frequency.
-                    hdr_core = bytesong.N_FAST - 2 * bytesong.E_FAST
-                    hdr_seg = samples[bytesong.E_FAST : bytesong.E_FAST + hdr_core]
-                    for dyad in helpers.chord_dyads():
-                        for hz in dyad:
-                            self.assertLess(helpers.goertzel_bin_power(hdr_seg, hz), (200.0 * hdr_core / 2) ** 2)
+                    # M1: the header chime now sits on the song's first chord (intro pad), checked structurally below.
                     if sys.byteorder == "little":
                         self._assert_chord_pads(hdr, nibbles, pcm, "bright", stride, edge)
 
@@ -346,3 +350,53 @@ class TestAcoustic(unittest.TestCase):
                             worst = max(p for j, p in enumerate(pw) if j != nib)
                             self.assertLessEqual(worst / th, 0.08)
                             self.assertGreaterEqual(pw[nib] / worst, min_ratio)
+
+    def test_31_intro_pad_accents_mood_kits_and_outro_fade(self) -> None:
+        """AC-26 (M1-M4): intro pad, 1.0x/0.85x accents, per-mood drum kits, final-bar fade; bounds hold at every gain."""
+        payload = b"Accents breathe; the outro fades out."
+        for mood in bytesong.MOOD_NAMES:
+            for tempo in ("slow", "musical", "fast"):
+                with self.subTest(mood=mood, tempo=tempo):
+                    hdr, nibbles, pcm = bytesong.encode_pcm(
+                        payload, fast=tempo == "fast", slow=tempo == "slow", mood=mood
+                    )
+                    stride, edge, _, _ = bytesong._geom(hdr)
+                    if sys.byteorder == "little":
+                        self._assert_chord_pads(hdr, nibbles, pcm, mood, stride, edge)
+                    samples = array("h", pcm)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    self.assertLessEqual(max(abs(x) for x in samples), 24_000)
+                    # The last note is the quietest (0.5x) and the first downbeat the loudest (1.0x).
+                    first = samples[bytesong.HEADER_FRAMES : bytesong.HEADER_FRAMES + stride]
+                    last = samples[len(samples) - stride :]
+                    self.assertLess(max(abs(x) for x in last), max(abs(x) for x in first))
+
+        # Each mood has its own drum kit (distinct kick, snare, and hat buffers).
+        for kind in "KSH":
+            self.assertEqual(len({bytesong._drum_buf(kind, m) for m in bytesong.MOOD_NAMES}), 4, kind)
+
+        # Gain never moves the winning bin or breaks the Parseval bounds (all moods, tempos, gains, first pad).
+        probe = bytesong.N_FAST - 2 * bytesong.E_FAST
+        for mood in bytesong.MOOD_NAMES:
+            coeffs = bytesong.MOOD_COEFFS[mood]
+            for total, edge, core, drum in (
+                (bytesong.N_SLOW, bytesong.A_SLOW, bytesong.C_SLOW, "K"),
+                (bytesong.N_MUSICAL, bytesong.E_MUSICAL, 640, "."),
+                (bytesong.N_FAST, bytesong.E_FAST, 320, "."),
+            ):
+                for gain in (1.0, 0.85, 0.5):
+                    table = bytesong._note_table(total, edge, (200, 300), mood, drum, gain)
+                    for nib, note in enumerate(table):
+                        arr = array("h", note)
+                        if sys.byteorder != "little":
+                            arr.byteswap()
+                        self.assertLessEqual(abs(arr[0]), 64)
+                        self.assertLessEqual(abs(arr[-1]), 64)
+                        for win in (probe, core):
+                            seg = arr[edge : edge + win].tolist()
+                            pw = bytesong.goertzel_powers(seg, 0.0, coeffs)
+                            th = 0.30 * win * sum(x * x for x in seg)
+                            self.assertEqual(max(range(16), key=pw.__getitem__), nib)
+                            self.assertGreaterEqual(pw[nib] / th, 1.35)
+                            self.assertLessEqual(max(p for j, p in enumerate(pw) if j != nib) / th, 0.08)
