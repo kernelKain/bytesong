@@ -4,7 +4,7 @@
       .bg { fill: #0b1120; stroke: #334155; stroke-width: 1.5; }
       .bar { fill: #1e293b; }
       .title { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #94a3b8; }
-      .term { font: 400 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+      .term { font: 400 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
     </style>
   </defs>
   <rect class="bg" x="1" y="1" width="918" height="374" rx="10"/>

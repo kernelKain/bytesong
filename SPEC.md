@@ -24,9 +24,12 @@ Every encoded stream begins with a fixed **16-byte (`32`-nibble) big-endian head
 - `decode` decompresses with `zlib.decompressobj().decompress(payload, orig_len + 1)` and aborts before `flush()` if `len(raw) > orig_len` or `unconsumed_tail` is non-empty, bounding zip-bomb expansion to `65,537 B`.
 
 ### Passphrase Locking (`FLAG_LOCKED = 0x08`)
-- When `--key <passphrase>` is supplied, `pack_frame` generates `salt = os.urandom(8)`, derives a 32-byte key via `hashlib.pbkdf2_hmac("sha256", key.encode("utf-8"), salt, 50_000)`, generates a counter-mode SHA-256 keystream `SHA256(dk || uint32_be(ctr))`, XORs the compressed/raw payload, and prepends `salt` (`payload_len` increases by `8 B`).
+- When `--key <passphrase>` (or `--key -` for a silent `getpass.getpass` prompt) is supplied, `pack_frame` generates `salt = os.urandom(8)`, derives a 32-byte key via `hashlib.pbkdf2_hmac("sha256", key.encode("utf-8"), salt, 50_000)`, generates a counter-mode SHA-256 keystream `SHA256(dk || uint32_be(ctr))`, XORs the compressed/raw payload, and prepends `salt` (`payload_len` increases by `8 B`). Empty passphrases are rejected with `error: locked`.
 - `decode` checks `header.locked and not key` immediately after decoding the 32 header nibbles (failing fast with `error: locked`). A wrong key produces pseudorandom bytes that fail `zlib` decompression or `CRC32` (`error: corrupt`).
 - **Scope note:** Intended as lightweight stdlib stream locking for playful musical postcards, not audited production encryption (no AEAD MAC beyond plaintext `CRC32`; a 0-byte locked payload has 0 ciphertext bytes).
+
+### UNIX Pipe Input (`encode -` / `verify -`)
+- Passing `-` as `<input>` reads raw bytes from `sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)` (`65,537 B` ceiling), rejecting oversized streams immediately with `error: limit` without writing output.
 
 ### Byte-to-Nibble Order
 Each byte `b` splits big-endian into two 4-bit symbols `0..15`: `hi = (b >> 4) & 0x0F`, `lo = b & 0x0F`.
@@ -34,6 +37,8 @@ Each byte `b` splits big-endian into two 4-bit symbols `0..15`: `hi = (b >> 4) &
 ---
 
 ## 2. Acoustic & DSP Contract (`16,000 Hz`, 16-bit Signed Little-Endian Mono PCM)
+
+![Bright vs. Lo-Fi orthogonal scales and bass bands](assets/bright_vs_lofi.svg)
 
 ### Orthogonal Pentatonic Scales (`f0 = 25 Hz`)
 
@@ -74,7 +79,7 @@ for sample in x:
 power(f) = s1*s1 + s2*s2 - coeff*s1*s2
 ```
 
-By Parseval's theorem, a real single-bin Goertzel energy is bounded above by `0.5 * M * sum(x^2)`. During `decode`, the scanner probes the first `320` samples of each note's unwindowed steady center and stops early as soon as a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the theoretical single-bin maximum), falling back to the full `640`-sample `--musical` slice if no bin clears the bound. Exhaustive checks across all `272` bright, lo-fi, and header note/chord configurations confirm the true bin clears this threshold by `>= 1.46×` while every wrong bin remains `<= 7.7%` of it.
+By Parseval's theorem, a real single-bin Goertzel energy is bounded above by `0.5 * M * sum(x^2)`. During `decode`, the scanner probes the first `320` samples of each note's unwindowed steady center and stops early as soon as a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the theoretical single-bin maximum), falling back to the full `640`-sample `--musical` slice if no bin clears the bound. Permanent unit test `test_21_exhaustive_272_config_parseval_proof` verifies across all `272` bright, lo-fi, and header note/chord configurations that the true bin clears this threshold by `>= 1.46×` while every wrong bin remains `<= 7.7%`, and `test_20_noise_tolerance_sweep_up_to_512_lsb` verifies bit-exact recovery under `±2..±512` LSB uniform PCM noise.
 
 ---
 

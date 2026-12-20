@@ -2,6 +2,11 @@
 
 All notable changes to `bytesong` during the Code Olympics — Winter Championship 2026 (Sprint lane) build window.
 
+## v1.4 — 2026-12-21
+- **UNIX Pipe & Silent Passphrase Ergonomics:** Added raw `stdin` input (`encode -` / `verify -`, bounded at `65,537 B` with `<stdin>` Swiss display label) and silent stdlib `getpass.getpass` prompting (`--key -`, rejecting empty passphrases with `error: locked`) while trimming `bytesong.py` from `294` → **`292 / 300`** counted lines and adding standalone DSP/security *why*-comments.
+- **Expanded `0`-Line Verification Suite (`30/30` tests):** Added `±2..±512` LSB noise-tolerance sweep (wiping up to 10 LSBs per sample), permanent exhaustive 272-config Parseval proof, real OS subprocess CLI (`exit 0/1/2`), committed `examples/*.wav` verification, `encode -`/`--key -` tests, Python `3.10` AST checks across all `tests/*.py`, and fixed a `6.25%` `--fast` bass-measurement test flake.
+- **Visual & README Polish:** Added `assets/bright_vs_lofi.svg` comparing both orthogonal scales and the `< 500 Hz` bass band, fixed SVG text bounds/spacing across all 4 diagrams, and added a "Listen First" guide and anti-steganography comparison table to `README.md`.
+
 ## v1.3 — 2026-12-20
 - **Musical Secret Postcards:** Added inline `-t` / `--text` input on `encode` and direct UTF-8 `stdout` output on `decode` when `-o` is omitted (with a clean `error: format` guard for non-UTF-8 binary payloads).
 - **Passphrase Locking (`--key`):** Activated `FLAG_LOCKED = 0x08` with an 8-byte random salt (`os.urandom(8)`), `PBKDF2-HMAC-SHA256` (`50,000` iterations), and counter-mode SHA-256 XOR stream; fast-fails missing keys with `error: locked` before body demodulation.

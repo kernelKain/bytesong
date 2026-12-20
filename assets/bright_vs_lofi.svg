@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 350" width="920" height="350" role="img" aria-label="bytesong bright vs lofi orthogonal pentatonic scales and bass bands">
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .panel { fill: #1e293b; stroke: #334155; stroke-width: 1.2; rx: 8; }
+      .hdr { font: 700 14.5px system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+      .sub { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e2e8f0; }
+      .lbl { font: 400 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #94a3b8; }
+      .nib { font: 700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .band-b { fill: #22c55e; fill-opacity: 0.08; stroke: #4ade80; stroke-opacity: 0.35; stroke-dasharray: 4 3; }
+      .band-m { fill: #38bdf8; fill-opacity: 0.04; stroke: #334155; stroke-opacity: 0.6; }
+      .tag-b { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #4ade80; }
+      .tag-m { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #94a3b8; }
+    </style>
+  </defs>
+  <rect class="bg" width="920" height="350" rx="12"/>
+  <text x="24" y="28" class="hdr">Orthogonal Frequency Plan — Bright vs. Lo-Fi Moods (Log-Hz Axis, 25 Hz Grid)</text>
+
+  <!-- Main chart frame -->
+  <rect class="panel" x="24" y="42" width="872" height="272"/>
+  <rect class="band-b" x="67.1" y="52" width="222.8" height="238" rx="4"/>
+  <rect class="band-m" x="295.1" y="52" width="569.8" height="238" rx="4"/>
+  <text x="178.6" y="68" text-anchor="middle" class="tag-b">BASS BAND (&lt;500 Hz)</text>
+  <text x="580.0" y="68" text-anchor="middle" class="tag-m">16-TONE PENTATONIC MELODY BAND (HEX NIBBLES 0–F, EXACT k × 25 Hz)</text>
+
+  <!-- Vertical frequency grid -->
+    <line x1="79.6" y1="56" x2="79.6" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="79.6" y="306" text-anchor="middle" class="lbl">200</text>
+  <line x1="178.2" y1="56" x2="178.2" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="178.2" y="306" text-anchor="middle" class="lbl">300</text>
+  <line x1="276.8" y1="56" x2="276.8" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="276.8" y="306" text-anchor="middle" class="lbl">450</text>
+  <line x1="346.8" y1="56" x2="346.8" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="346.8" y="306" text-anchor="middle" class="lbl">600</text>
+  <line x1="445.4" y1="56" x2="445.4" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="445.4" y="306" text-anchor="middle" class="lbl">900</text>
+  <line x1="515.4" y1="56" x2="515.4" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="515.4" y="306" text-anchor="middle" class="lbl">1.2k</text>
+  <line x1="614.0" y1="56" x2="614.0" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="614.0" y="306" text-anchor="middle" class="lbl">1.8k</text>
+  <line x1="684.0" y1="56" x2="684.0" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="684.0" y="306" text-anchor="middle" class="lbl">2.4k</text>
+  <line x1="782.6" y1="56" x2="782.6" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="782.6" y="306" text-anchor="middle" class="lbl">3.6k</text>
+  <line x1="852.5" y1="56" x2="852.5" y2="290" stroke="#334155" stroke-width="0.9" stroke-dasharray="3 4"/>
+  <text x="852.5" y="306" text-anchor="middle" class="lbl">4.8k</text>
+
+  <!-- Track 1: Bright -->
+  <text x="38" y="88" class="sub" fill="#38bdf8">bright (--mood bright, default) · Major Pentatonic 600–4800 Hz + I–V–vi–IV Bass (300, 450, 250, 400 Hz)</text>
+  <line x1="54.0" y1="158.0" x2="872.0" y2="158.0" stroke="#475569" stroke-width="1.2"/>
+  <line x1="133.9" y1="158.0" x2="133.9" y2="128.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="133.9" cy="128.0" r="3.5" fill="#4ade80"/>
+  <line x1="178.2" y1="158.0" x2="178.2" y2="128.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="178.2" cy="128.0" r="3.5" fill="#4ade80"/>
+  <line x1="248.2" y1="158.0" x2="248.2" y2="128.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="248.2" cy="128.0" r="3.5" fill="#4ade80"/>
+  <line x1="276.8" y1="158.0" x2="276.8" y2="128.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="276.8" cy="128.0" r="3.5" fill="#4ade80"/>
+  <line x1="346.8" y1="158.0" x2="346.8" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="346.8" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="346.8" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">0</text>
+  <line x1="375.5" y1="158.0" x2="375.5" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="375.5" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="375.5" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">1</text>
+  <line x1="401.1" y1="158.0" x2="401.1" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="401.1" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="401.1" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">2</text>
+  <line x1="445.4" y1="158.0" x2="445.4" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="445.4" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="445.4" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">3</text>
+  <line x1="471.0" y1="158.0" x2="471.0" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="471.0" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="471.0" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">4</text>
+  <line x1="515.4" y1="158.0" x2="515.4" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="515.4" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="515.4" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">5</text>
+  <line x1="544.0" y1="158.0" x2="544.0" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="544.0" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="544.0" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">6</text>
+  <line x1="569.7" y1="158.0" x2="569.7" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="569.7" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="569.7" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">7</text>
+  <line x1="614.0" y1="158.0" x2="614.0" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="614.0" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="614.0" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">8</text>
+  <line x1="639.6" y1="158.0" x2="639.6" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="639.6" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="639.6" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">9</text>
+  <line x1="684.0" y1="158.0" x2="684.0" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="684.0" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="684.0" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">A</text>
+  <line x1="712.6" y1="158.0" x2="712.6" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="712.6" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="712.6" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">B</text>
+  <line x1="738.2" y1="158.0" x2="738.2" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="738.2" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="738.2" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">C</text>
+  <line x1="782.6" y1="158.0" x2="782.6" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="782.6" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="782.6" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">D</text>
+  <line x1="808.2" y1="158.0" x2="808.2" y2="110.0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="808.2" cy="110.0" r="3.2" fill="#38bdf8"/>
+  <text x="808.2" y="103.0" text-anchor="middle" class="nib" fill="#38bdf8">E</text>
+  <line x1="852.5" y1="158.0" x2="852.5" y2="102.0" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="852.5" cy="102.0" r="3.2" fill="#f59e0b"/>
+  <text x="852.5" y="95.0" text-anchor="middle" class="nib" fill="#f59e0b">F</text>
+  <text x="852.5" y="172" text-anchor="end" class="lbl" fill="#f59e0b">4800 Hz (bright high)</text>
+
+  <!-- Track 2: Lo-Fi -->
+  <text x="38" y="204" class="sub" fill="#a78bfa">lofi (--mood lofi) · Minor Pentatonic 500–4000 Hz + i–VI–III–VII Bass (250, 200, 300, 450 Hz)</text>
+  <line x1="54.0" y1="274.0" x2="872.0" y2="274.0" stroke="#475569" stroke-width="1.2"/>
+  <line x1="79.6" y1="274.0" x2="79.6" y2="244.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="79.6" cy="244.0" r="3.5" fill="#4ade80"/>
+  <line x1="133.9" y1="274.0" x2="133.9" y2="244.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="133.9" cy="244.0" r="3.5" fill="#4ade80"/>
+  <line x1="178.2" y1="274.0" x2="178.2" y2="244.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="178.2" cy="244.0" r="3.5" fill="#4ade80"/>
+  <line x1="276.8" y1="274.0" x2="276.8" y2="244.0" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="276.8" cy="244.0" r="3.5" fill="#4ade80"/>
+  <line x1="302.5" y1="274.0" x2="302.5" y2="218.0" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="302.5" cy="218.0" r="3.2" fill="#f59e0b"/>
+  <text x="302.5" y="211.0" text-anchor="middle" class="nib" fill="#f59e0b">0</text>
+  <line x1="346.8" y1="274.0" x2="346.8" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="346.8" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="346.8" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">1</text>
+  <line x1="375.5" y1="274.0" x2="375.5" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="375.5" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="375.5" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">2</text>
+  <line x1="401.1" y1="274.0" x2="401.1" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="401.1" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="401.1" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">3</text>
+  <line x1="445.4" y1="274.0" x2="445.4" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="445.4" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="445.4" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">4</text>
+  <line x1="471.0" y1="274.0" x2="471.0" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="471.0" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="471.0" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">5</text>
+  <line x1="515.4" y1="274.0" x2="515.4" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="515.4" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="515.4" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">6</text>
+  <line x1="544.0" y1="274.0" x2="544.0" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="544.0" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="544.0" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">7</text>
+  <line x1="569.7" y1="274.0" x2="569.7" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="569.7" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="569.7" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">8</text>
+  <line x1="614.0" y1="274.0" x2="614.0" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="614.0" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="614.0" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">9</text>
+  <line x1="639.6" y1="274.0" x2="639.6" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="639.6" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="639.6" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">A</text>
+  <line x1="684.0" y1="274.0" x2="684.0" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="684.0" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="684.0" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">B</text>
+  <line x1="712.6" y1="274.0" x2="712.6" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="712.6" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="712.6" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">C</text>
+  <line x1="738.2" y1="274.0" x2="738.2" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="738.2" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="738.2" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">D</text>
+  <line x1="782.6" y1="274.0" x2="782.6" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="782.6" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="782.6" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">E</text>
+  <line x1="808.2" y1="274.0" x2="808.2" y2="226.0" stroke="#a78bfa" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="808.2" cy="226.0" r="3.2" fill="#a78bfa"/>
+  <text x="808.2" y="219.0" text-anchor="middle" class="nib" fill="#a78bfa">F</text>
+  <text x="302.5" y="288" text-anchor="start" class="lbl" fill="#f59e0b">500 Hz (lofi root)</text>
+
+  <!-- Footer legend -->
+  <text x="24" y="335" class="lbl">All bass tones are 50 Hz multiples below 500 Hz (0 crosstalk) · Amber marks mood-unique boundary bins · 69.4:1 musical / 20.8:1 fast margin</text>
+</svg>

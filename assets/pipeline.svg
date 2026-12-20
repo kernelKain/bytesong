@@ -21,14 +21,14 @@
     </marker>
   </defs>
   <rect class="bg" width="920" height="290" rx="12"/>
-  <text x="24" y="30" class="hdr">bytesong — Zero-Dependency Acoustic File Codec Pipeline (294 Lines, Python 3 Stdlib)</text>
+  <text x="24" y="30" class="hdr">bytesong — Zero-Dependency Acoustic File Codec Pipeline (292 Lines, Python 3 Stdlib)</text>
 
   <!-- Encode row -->
   <text x="24" y="54" class="tag">ENCODE PATH</text>
   <rect class="card" x="24" y="64" width="146" height="68"/>
-  <text x="36" y="88" class="title">1. Input / -t</text>
-  <text x="36" y="106" class="sub">File (0..64 KB)</text>
-  <text x="36" y="120" class="sub">or inline UTF-8</text>
+  <text x="36" y="88" class="title">1. Input / - / -t</text>
+  <text x="36" y="106" class="sub">File, stdin (-),</text>
+  <text x="36" y="120" class="sub">or inline -t text</text>
 
   <line class="arrow" x1="170" y1="98" x2="198" y2="98"/>
 
@@ -89,5 +89,5 @@
   <text x="36" y="204" class="sub">Atomic -o file or</text>
   <text x="36" y="218" class="sub">UTF-8 stdout</text>
 
-  <text x="24" y="264" class="sub">Zero RIFF metadata tricks · Zero LSB steganography · Survives ±2 LSB integer dither on every PCM sample</text>
+  <text x="24" y="264" class="sub">Zero RIFF metadata tricks · Zero LSB steganography · Survives ±2..±512 LSB noise on every PCM sample</text>
 </svg>
