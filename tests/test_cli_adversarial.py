@@ -463,7 +463,7 @@ class TestCLIAdversarial(unittest.TestCase):
             ptxt = tty_silent.getvalue()
             self.assertIn("\x1b[?25l", ptxt)
             self.assertIn("\x1b[?25h", ptxt)
-            self.assertIn("\x1b[4A", ptxt)
+            self.assertIn("\x1b[5A", ptxt)
             self.assertIn("[silent]", ptxt)
             for line in ptxt.splitlines():
                 self.assertLessEqual(len(ansi_re.sub("", line)), 80)

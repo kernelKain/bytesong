@@ -8,10 +8,11 @@ from the audio waveform via Goertzel single-bin frequency detection.
 
 import argparse, collections, functools, getpass, hashlib, math, os, shutil, struct, subprocess, sys, time, wave, zlib
 from array import array
+from math import cos, exp, pi, sin, sqrt
 from pathlib import Path
 
 MAGIC, VERSION, HEADER_FMT, HEADER_SIZE, HEADER_NIBBLES = b"BS", 1, ">2sBBIII", 16, 32
-FLAG_ZLIB, FLAG_FAST, FLAG_LOFI, FLAG_LOCKED, TAU_SR = 0x01, 0x02, 0x04, 0x08, 2.0 * math.pi / 16_000
+FLAG_ZLIB, FLAG_FAST, FLAG_LOFI, FLAG_LOCKED, TAU_SR = 0x01, 0x02, 0x04, 0x08, 2.0 * pi / 16_000
 # 8-byte random salt stops identical locked postcards from reusing a keystream;
 # 50k PBKDF2-HMAC-SHA256 iterations (~25 ms) balance CLI UX against brute force.
 SALT_SIZE, PBKDF2_ITERS, SAMPLE_RATE, MAX_INPUT_BYTES = 8, 50_000, 16_000, 65_536
@@ -30,17 +31,18 @@ MOODS = {
 PROGS = (((4, 6, 0), (6, 9, 3), (5, 8, 4), (4, 7, 2)), ((5, 8, 4), (4, 7, 2), (4, 6, 0), (6, 9, 3)),
          ((5, 7, 1), (6, 9, 3), (4, 6, 0), (5, 8, 4)), ((4, 6, 0), (3, 7, 5), (4, 8, 3), (5, 9, 2)))
 GROOVES, SLOW_DECAYS = ("K.HS.KHS", "K.H.KSH.", "K.HS..KS", "K..HS..H"), (5.0, 3.0, 8.0, 1.5)
-MOOD_COEFFS = {m: tuple(2.0 * math.cos(TAU_SR * f) for f in v[0]) for m, v in MOODS.items()}
+MOOD_COEFFS = {m: tuple(2.0 * cos(TAU_SR * f) for f in v[0]) for m, v in MOODS.items()}
 MOOD_NAMES, GOERTZEL_COEFFS, LOFI_COEFFS = tuple(MOODS), MOOD_COEFFS["bright"], MOOD_COEFFS["lofi"]
 BASS_FREQS, LOFI_BASS, _utf = MOODS["bright"][1], MOODS["lofi"][1], lambda: "utf" in f"{sys.stdout.encoding}".lower()
 _SUMPROD = getattr(math, "sumprod", lambda a, b: sum(x * y for x, y in zip(a, b)))
 FrameHeader = collections.namedtuple("FrameHeader", "fast compressed mood locked orig_len payload_len crc32 slow")
-FrameHeader.lofi = property(lambda self: self.mood == "lofi")
+FrameHeader.lofi, _sha = property(lambda s: s.mood == "lofi"), lambda d: hashlib.sha256(d).hexdigest()
 bytes_to_nibbles = lambda data: [n for b in data for n in (b >> 4, b & 0x0F)]
 _hcrc8 = lambda vf, o, p, c: zlib.crc32(MAGIC + bytes([vf]) + struct.pack(">III", o, p, c)) & 0xFF
 _geom = lambda h: (2400, 400, 640, 8) if h.slow else ((352, 16, 320, 16) if h.fast else (800, 80, 640, 8))
 _clip = lambda p, n=62: t if len(t := str(p)) <= n else f"{t[:29]}...{t[-30:]}"
 _pal, _rgb = (lambda a: "._-=+*#%" if a else "▁▂▃▄▅▆▇█"), (lambda c: f"\x1b[38;2;{c}m")
+_tname = lambda h: "slow" if h.slow else ("fast" if h.fast else "musical")
 _use_ansi = lambda fa=False: not fa and not os.getenv("NO_COLOR") and sys.stdout.isatty() and _utf()
 _pitch_roll = lambda nb, fa=False: "".join(_pal(fa or not _utf())[n // 2] for n in nb[:64]) if nb else "(empty)"
 _le16 = lambda a: (a.byteswap(), a)[1] if sys.byteorder != "little" else a
@@ -116,14 +118,13 @@ def unpack_payload(hdr: FrameHeader, pay: bytes, key: str | None = None) -> byte
 @functools.lru_cache(maxsize=8)
 def _drum_buf(kind: str) -> tuple[float, ...]:
     """Synthesize attack-window K/S/H percussion (0..399, strictly outside Goertzel)."""
-    if kind == "K": return tuple(9000 * min(1, i / 16) * math.exp(-i / 140) * (1 - i / A_SLOW) * math.sin(
-        TAU_SR * 45 * i + 2 * math.pi * 0.84 * (1 - math.exp(-i / 128))) for i in range(A_SLOW))
+    if kind == "K": return tuple(9000 * min(1, i / 16) * exp(-i / 140) * (1 - i / A_SLOW) * sin(
+        TAU_SR * 45 * i + 2 * pi * 0.84 * (1 - exp(-i / 128))) for i in range(A_SLOW))
     if kind not in "SH": return ()
     st = 1337
     ns = [(st := (st * 1103515245 + 12345) & 0x7FFFFFFF) / 1073741824.0 - 1.0 for _ in range(320)]
-    if kind == "S": return tuple(5500 * min(1, i / 8) * math.exp(-i / 75) * (
-        0.7 * ns[i] + 0.3 * math.sin(math.pi * i / 40)) for i in range(320))
-    return tuple(3200 * min(1, i / 4) * math.exp(-i / 35) * 0.5 * (ns[i] - (ns[i - 1] if i else 0)) for i in range(160))
+    if kind == "S": return tuple(5500*min(1, i/8)*exp(-i/75)*(.7*ns[i]+.3*sin(pi*i/40)) for i in range(320))
+    return tuple(3200 * min(1, i / 4) * exp(-i / 35) * 0.5 * (ns[i] - (ns[i - 1] if i else 0)) for i in range(160))
 
 
 @functools.lru_cache(maxsize=160)
@@ -131,30 +132,28 @@ def _note_table(n: int, e: int, bass=0, mood="bright", kick=False) -> tuple[byte
     """Precompute 16 raised-cosine / ADSR note PCM buffers for O(N) multi-mood synthesis."""
     m, is_s, t = ("lofi" if mood else "bright") if isinstance(mood, bool) else mood, n == N_SLOW, TAU_SR
     freqs, _, harms, _, _, dec = *MOODS[m], SLOW_DECAYS[MOOD_NAMES.index(m)]
-    env = [0.5 * (1 - math.cos(math.pi * i / A_SLOW)) if i < A_SLOW else (1.0 if i < 1040 else
-           math.exp(-dec * (u := (i - 1040) / 1360)) * (1 - u)) for i in range(n)] if is_s else [
-               0.5 * (1 - math.cos(math.pi * d / e)) if (d := min(i, n - 1 - i)) < e else 1.0 for i in range(n)]
+    env = [0.5*(1-cos(pi*i/A_SLOW)) if i < A_SLOW else (1.0 if i < 1040 else exp(-dec*(u := (i-1040)/1360))*(1-u))
+           for i in range(n)] if is_s else [0.5*(1-cos(pi*d/e)) if (d := min(i, n-1-i)) < e else 1.0 for i in range(n)]
     (b1, b2), (a1, a2) = (bass, (2200.0, 2200.0)) if is_s and isinstance(bass, tuple) else (
         (bass, 100 if kick else 0), (3800.0 * bool(bass), 2400.0 * bool(kick)))
-    bg, db = [a1 * math.sin(t*b1*i) + a2 * math.sin(t*b2*i) for i in range(n)], _drum_buf(str(kick)) if is_s else ()
-    return tuple(_le16(array("h", (int(round(env[i] * (15500.0 * ((600.0 / f) ** 0.2) * (math.sin(t * f * i) + sum(
-        w * math.sin(h * t * f * i) for h, w in harms if h * f < 8000)) + bg[i]) + (db[i] if i < len(db) else 0)))
+    bg, db = [a1 * sin(t * b1 * i) + a2 * sin(t * b2 * i) for i in range(n)], _drum_buf(str(kick)) if is_s else ()
+    return tuple(_le16(array("h", (int(round(env[i] * (15500.0 * ((600.0 / f) ** 0.2) * (sin(t * f * i) + sum(
+        w * sin(h * t * f * i) for h, w in harms if h * f < 8000)) + bg[i]) + (db[i] if i < len(db) else 0)))
         for i in range(n)))).tobytes() for f in freqs)
 
 
 def encode_pcm(data: bytes, fast=False, lofi=False, key=None, mood=None, slow=False):
     """Encode raw bytes into header metadata, body nibbles, and 16-bit mono PCM."""
     hdr, hb, pay = pack_frame(data, fast=fast, lofi=lofi, key=key, mood=mood, slow=slow)
-    st, off, _, cl = _geom(hdr)
-    nibs, hp = bytes_to_nibbles(pay), b"".join(_note_table(N_FAST, E_FAST)[n] for n in bytes_to_nibbles(hb))
+    s, o, _, cl = _geom(hdr)
+    nb, hp = bytes_to_nibbles(pay), b"".join(_note_table(N_FAST, E_FAST)[n] for n in bytes_to_nibbles(hb))
     if hdr.slow:
         pr, gr = PROGS[hdr.crc32 & 3], GROOVES[(hdr.crc32 >> 2) & 3]
-        return hdr, nibs, hp + b"".join(
+        return hdr, nb, hp + b"".join(
             _note_table(N_SLOW, A_SLOW, (pr[b := (i // cl) & 3][0] * 50, pr[b][1] * 50), hdr.mood, gr[i & 7])
-            [(n + pr[b][2]) & 15] for i, n in enumerate(nibs))
+            [(n + pr[b][2]) & 15] for i, n in enumerate(nb))
     _, bs, _, ks, _ = MOODS[hdr.mood]
-    return hdr, nibs, hp + b"".join(
-        _note_table(st, off, bs[(i // cl) & 3], hdr.mood, i % 4 in ks)[n] for i, n in enumerate(nibs))
+    return hdr, nb, hp + b"".join(_note_table(s, o, bs[(i//cl)&3], hdr.mood, i%4 in ks)[n] for i, n in enumerate(nb))
 
 
 def write_wav_pcm(path: Path, pcm_bytes: bytes) -> None:
@@ -233,9 +232,8 @@ def _show(_mood: str = "bright", _ascii: bool = False, **fields: str) -> None:
     """Print OpenCode-style 24-bit ANSI card on TTY or plain <=80-col Swiss rows when piped."""
     if not _use_ansi(_ascii): return print("\n".join(f"{k.upper():<10} {v}" for k, v in fields.items()))
     rgb, dim, fg, rst = MOODS[_mood][4], _rgb("148;163;184"), _rgb("241;245;249"), "\x1b[0m"
-    ac = _rgb(rgb)
     print(_box(f"bytesong · {fields.get('action', 'cli')} · {_mood}", rgb, [
-        f"{dim}{k.upper():<10}{rst} {ac if k in ('roll', 'status') else fg}"
+        f"{dim}{k.upper():<10}{rst} {_rgb(rgb) if k in ('roll', 'status') else fg}"
         f"{(v if len(v) <= 63 else v[:60] + '...'):<63}{rst}" for k, v in fields.items()], True))
 
 
@@ -251,11 +249,10 @@ def _resolve_key(key: str | None) -> str | None:
 def _read_in(path: Path) -> bytes:
     """Read a file or stdin ('-') while rejecting directories and > 64 KB fast."""
     try:
-        if str(path) == "-": data = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
-        else:
+        if str(path) != "-":
             _check(not path.is_dir(), "io", f"path is a directory: {path}")
             _check((sz := path.stat().st_size) <= MAX_INPUT_BYTES, "limit", f"exceeds {MAX_INPUT_BYTES} B ({sz} B)")
-            data = path.read_bytes()
+        data = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1) if str(path) == "-" else path.read_bytes()
     except OSError as exc: raise CodecError("io", f"could not read {path}: {exc}") from exc
     _check(len(data) <= MAX_INPUT_BYTES, "limit", f"input exceeds {MAX_INPUT_BYTES} byte cap")
     return data
@@ -263,8 +260,8 @@ def _read_in(path: Path) -> bytes:
 
 def _mode_label(h: FrameHeader, auto: bool = False) -> str:
     """Format tempo, mood, and lock status cleanly within 80 columns."""
-    nm, ms = ("slow", 150) if h.slow else (("fast", 22) if h.fast else ("musical", 50))
-    return f"{nm} ({'auto-detected' if auto else f'{ms} ms/note'}), {h.mood}, {'locked' if h.locked else 'open'}"
+    d = "auto-detected" if auto else f"{150 if h.slow else 22 if h.fast else 50} ms/note"
+    return f"{_tname(h)} ({d}), {h.mood}, {'locked' if h.locked else 'open'}"
 
 
 def _play_wav(path: Path, fa: bool = False, no_audio: bool = False) -> None:
@@ -276,27 +273,30 @@ def _play_wav(path: Path, fa: bool = False, no_audio: bool = False) -> None:
     cmd = next(([c, *f, str(path)] for c, *f in pls if tty and not no_audio and shutil.which(c)), None)
     try: proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if cmd else None
     except OSError: proc = None
-    f1, f0, b1, b0, sep, pal = *("█░●○·" if ansi else "#-*.|"), _pal(not ansi)
-    t0, drawn, tm = time.monotonic(), False, ("slow" if hdr.slow else "fast" if hdr.fast else "musical")
+    f1, f0, b1, b0, sep, pal, aud = *("█░●○·" if ansi else "#-*.|"), _pal(not ansi), "audio" if proc else "silent"
+    gc, _c = (_rgb("100;116;139"), _rgb(rgb), _rgb("250;204;21")), (lambda c, s: f"{c}{s}\x1b[0m" if ansi else s)
+    pre, gv = f"bytesong play {sep} {hdr.mood} ({_tname(hdr)}) {sep}", f"GROOVE {gr}" if hdr.slow else "4-beat"
+    dna, t0, drawn = f"dna p{(hdr.crc32&3)+1}{sep}b{((hdr.crc32>>2)&3)+1}", time.monotonic(), False
     try:
         if ansi: print("\x1b[?25l", end="", flush=True)
         while True:
             t = min(dur, time.monotonic() - t0) if tty else (HEADER_FRAMES / SAMPLE_RATE if hdr.payload_len else 0.0)
-            in_h = (pos := min(len(samples) - 1, max(0, int(t * SAMPLE_RATE)))) < HEADER_FRAMES
-            ns, no, nc, base = (N_FAST, E_FAST, 320, 0) if in_h else (st, off, core, HEADER_FRAMES)
-            idx = min(max(0, (HEADER_NIBBLES if in_h else hdr.payload_len * 2) - 1), (pos - base) // ns)
-            bar, af, cf = (idx // cl) & 3, FREQS if in_h else freqs, GOERTZEL_COEFFS if in_h else MOOD_COEFFS[hdr.mood]
-            chord = "HDR" if in_h else (f"{pr[bar][0]*50}+{pr[bar][1]*50}Hz" if hdr.slow else f"{bs[bar]}Hz")
-            beat = idx % 4 in ks if ks and not in_h else idx % (4 if in_h else cl) == 0
-            hit = gr[idx & 7] if hdr.slow and not in_h else ("K" if beat else ".")
+            bd = (pos := min(len(samples) - 1, max(0, int(t * SAMPLE_RATE)))) >= HEADER_FRAMES
+            ns, no, nc, base = (st, off, core, HEADER_FRAMES) if bd else (N_FAST, E_FAST, 320, 0)
+            idx = min(max(0, (hdr.payload_len * 2 if bd else HEADER_NIBBLES) - 1), (pos - base) // ns)
+            bar, af, cf = (idx // cl) & 3, freqs if bd else FREQS, MOOD_COEFFS[hdr.mood] if bd else GOERTZEL_COEFFS
+            chord = (f"{pr[bar][0]*50}+{pr[bar][1]*50}Hz" if hdr.slow else f"{bs[bar]}Hz") if bd else "HDR"
+            hit = gr[idx&7] if hdr.slow and bd else "K."[idx%4 not in ks if ks and bd else bool(idx%(cl if bd else 4))]
             pw = goertzel_powers(samples[base + idx * ns + no : base + idx * ns + no + nc].tolist(), 0.0, cf)
-            bars = " ".join(pal[min(7, int(7.99 * math.sqrt(max(p, 0.0)) / (math.sqrt(max(pw)) or 1.0)))] for p in pw)
-            fill, wi = int(round((pct := min(1.0, t / dur) if dur else 1.0) * 28)), max(range(16), key=pw.__getitem__)
-            title = f"bytesong play {sep} {hdr.mood} ({tm}) {sep} {chord} {sep} BEAT {b1 if hit in 'KS' else b0}"
-            print(("\x1b[4A" if drawn else "") + _box(title, rgb, [
-                f"{f'SPEC  {bars}  {af[wi]:4d} Hz  #{idx:04d} [{'audio' if proc else 'silent'}]':<72}",
-                f"{f'PROG  [{f1 * fill + f0 * (28 - fill)}]  {t:04.1f}s / {dur:04.1f}s  {int(pct * 100):3d}%':<72}",
-            ], ansi, 76), flush=True)
+            pk, wi = sqrt(max(pw)) or 1.0, max(range(16), key=pw.__getitem__)
+            bars = " ".join(_c(gc[v // 3], pal[v]) for p in pw for v in (min(7, int(7.99 * sqrt(max(p, 0)) / pk)),))
+            pads = " ".join(_c(_rgb(c), f"[{n}]") if hit == n[0] else _c(gc[0], f"[{n.lower()}]")
+                            for n, c in (("KICK", rgb), ("SNARE", "251;191;36"), ("HAT", "125;211;252")))
+            s1, fill = f"{af[wi]:4d} Hz  #{idx:04d} [{aud}]", round((pct := min(1.0, t / dur) if dur else 1.0) * 28)
+            title = f"{pre} {chord} {sep} {dna if hdr.slow else 'BEAT ' + (b1 if hit in 'KS' else b0)}"
+            s3 = f"PROG  [{f1 * fill + f0 * (28 - fill)}]  {t:04.1f}s / {dur:04.1f}s  {int(pct * 100):3d}%"
+            print(("\x1b[5A" if drawn else "") + _box(title, rgb, [f"SPEC  {bars}  {s1:<33}",
+                  f"BEAT  {pads}   CHORD {chord:<9}  {gv:<26}", f"{s3:<72}"], ansi, 76), flush=True)
             if not tty or t >= dur: break
             drawn, _ = True, time.sleep(min(0.05, dur - t))
     except KeyboardInterrupt: pass
@@ -305,41 +305,56 @@ def _play_wav(path: Path, fa: bool = False, no_audio: bool = False) -> None:
         if proc and proc.poll() is None: proc.terminate()
 
 
+def _demo(pick: str | None, fa: bool = False, no_audio: bool = False) -> None:
+    """List curated examples/*.wav and play a chosen track by number or name."""
+    _check(bool(ws := sorted((Path(__file__).resolve().parent / "examples").glob("*.wav"))), "io", "no examples")
+    if not pick:
+        print(_box("bytesong demo | run: bytesong demo <num|name>", "56;189;248", [
+            f" {i:2d}. {w.name[:24]:<24} {h.mood:<7} {_tname(h):<8} {len(s)/16000:5.1f}s {'[locked]'*h.locked:<18}"
+        for i, w in enumerate(ws, 1) for s in (read_wav_pcm(w),) for h in (decode_pcm(s, 1)[0],)], _use_ansi(fa), 76))
+        try: pick = input("Play # or name (Enter=quit): ").strip() if sys.stdin.isatty() and sys.stdout.isatty() else ""
+        except (EOFError, KeyboardInterrupt): return
+        if not pick: return
+    t = ws[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(ws) else next(
+        (w for w in ws if pick.lower() in w.name.lower()), None)
+    _check(t is not None, "io", f"no example matching {pick!r} (run 'bytesong demo')")
+    _play_wav(t, fa, no_audio)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    """Build POSIX subcommand CLI grammar for encode, decode, verify, inspect, and play."""
+    """Build POSIX subcommand CLI grammar for encode, decode, verify, inspect, play, and demo."""
     p = argparse.ArgumentParser(prog="bytesong", description="Encode files or text into chiptune .wav melodies.")
     sub = p.add_subparsers(dest="command", required=True)
-    pe, pd, pv, pi, pp = (sub.add_parser(k) for k in ("encode", "decode", "verify", "inspect", "play"))
+    pe, pd, pv, pi, pp = (sub.add_parser(k, aliases=[k[0]]) for k in ("encode", "decode", "verify", "inspect", "play"))
+    pm = sub.add_parser("demo")
     for sp, args, kw in (
         (pe, ("input",), {"nargs": "?", "type": Path}), (pe, ("-t", "--text"), {}), (pv, ("input",), {"type": Path}),
-        (pe, ("-o", "--output"), {"type": Path, "required": True}), (pd, ("-o", "--output"), {"type": Path}),
-        (pe, ("--mood",), {"choices": MOOD_NAMES, "default": "bright"}),
-        *((s, ("wav",), {"type": Path}) for s in (pd, pv, pi, pp)), *((s, ("--key",), {}) for s in (pe, pd, pv)),
+        (pe, ("--mood",), {"choices": MOOD_NAMES, "default": "bright"}), (pm, ("pick",), {"nargs": "?"}),
+        *((s, ("-o", "--output"), {"type": Path}) for s in (pe, pd)), *((s, ("--key",), {}) for s in (pe, pd, pv)),
+        *((s, ("wav",), {"type": Path}) for s in (pd, pv, pi, pp)),
         *((s, (f,), {"action": "store_true"}) for s, f in ((pe, "--slow"), (pe, "--fast"), (pe, "--play"),
-          (pp, "--no-audio"), *((x, "--ascii") for x in (pe, pi, pp)))),
+          (pp, "--no-audio"), (pm, "--no-audio"), *((x, "--ascii") for x in (pe, pi, pp, pm)))),
     ): sp.add_argument(*args, **kw)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run CLI with a clean stderr error boundary and zero unhandled tracebacks."""
-    a = build_parser().parse_args(argv)
-    e0, sha = (lambda h: "zlib" if h.compressed else "raw"), (lambda d: hashlib.sha256(d).hexdigest())
+    a, e0 = build_parser().parse_args(argv), lambda h: "zlib" if h.compressed else "raw"
     enc = lambda h, r=0: f"{e0(h)} ({h.payload_len if r else h.orig_len} B -> {h.orig_len if r else h.payload_len} B)"
     try:
-        if a.command == "encode":
-            _check((a.input is None) != (a.text is None), "format", "provide either input path, '-', or -t/--text")
-            data = a.text.encode("utf-8") if a.text is not None else _read_in(a.input)
-            tag = "text" if a.text is not None else ("stdin" if str(a.input) == "-" else "")
-            h, nb, pcm = encode_pcm(data, a.fast, key=_resolve_key(a.key), mood=a.mood,
-                                    slow=a.slow or (a.text is not None and not a.fast))
-            write_wav_pcm(a.output, pcm)
+        if a.command[0] == "e":
+            _check((a.input is None) == (t := a.text is not None), "format", "pass input path, '-', or -t/--text")
+            data, tag = (a.text.encode() if t else _read_in(a.input)), ("text" if t else "stdin"*(str(a.input)=="-"))
+            out = a.output or (Path("postcard.wav") if tag else a.input.with_suffix(".wav"))
+            h, nb, pcm = encode_pcm(data, a.fast, 0, _resolve_key(a.key), a.mood, a.slow or (t and not a.fast))
+            write_wav_pcm(out, pcm)
             _show(h.mood, a.ascii, action="encode", input=f"<{tag}> ({len(data)} B)" if tag else _clip(a.input),
-                  output=_clip(a.output), mode=_mode_label(h), encoding=enc(h),
+                  output=_clip(out), mode=_mode_label(h), encoding=enc(h),
                   audio=f"{32 + h.payload_len * 2} notes, {(len(pcm) // 2) / SAMPLE_RATE:.2f} s, 16 kHz mono",
-                  crc32=f"{h.crc32:08x}", sha256=sha(data), roll=_pitch_roll(nb, a.ascii))
-            if a.play: _play_wav(a.output, a.ascii)
-        elif a.command == "decode":
+                  crc32=f"{h.crc32:08x}", sha256=_sha(data), roll=_pitch_roll(nb, a.ascii))
+            if a.play: _play_wav(out, a.ascii)
+        elif a.command in ("d", "decode"):
             h, _, data = decode_pcm(read_wav_pcm(a.wav), key=_resolve_key(a.key))
             if not (out := a.output):
                 try: return print(data.decode("utf-8")) or 0
@@ -347,13 +362,13 @@ def main(argv: list[str] | None = None) -> int:
             try: out.write_bytes(data)
             except OSError as e: raise CodecError("io", f"could not write {out}: {e}") from e
             _show(h.mood, action="decode", input=_clip(a.wav), output=_clip(out), mode=_mode_label(h, True),
-                  encoding=enc(h, 1), crc32=f"{h.crc32:08x} (verified)", sha256=sha(data))
-        elif a.command == "verify":
+                  encoding=enc(h, 1), crc32=f"{h.crc32:08x} (verified)", sha256=_sha(data))
+        elif a.command[0] == "v":
             orig, (h, _, rec) = _read_in(a.input), decode_pcm(read_wav_pcm(a.wav), key=_resolve_key(a.key))
-            _check(rec == orig, "mismatch", f"decoded bytes differ ({(s0 := sha(orig))[:12]} != {sha(rec)[:12]})")
+            _check(rec == orig, "mismatch", f"decoded bytes differ ({(s0 := _sha(orig))[:12]} != {_sha(rec)[:12]})")
             _show(h.mood, action="verify", input=_clip(a.input), audio=_clip(a.wav), status="OK (verified)",
                   bytes=f"{h.orig_len} B ({e0(h)} payload {h.payload_len} B)", crc32=f"{h.crc32:08x}", sha256=s0)
-        elif a.command == "inspect":
+        elif a.command[0] == "i":
             h, prev, _, nf = *decode_pcm(s := read_wav_pcm(a.wav), inspect_only=True), len(s)
             bn, hr, (st, off, core, _) = h.payload_len * 2, _min_margin(s, 0, HEADER_NIBBLES, N_FAST, E_FAST), _geom(h)
             br = _min_margin(s, HEADER_FRAMES, len(prev), st, off, MOOD_COEFFS[h.mood], core) if prev else hr
@@ -363,10 +378,9 @@ def main(argv: list[str] | None = None) -> int:
                   notes=f"{32 + bn} (32 header + {bn} body)", duration=f"{nf / 16000:.2f} s ({nf} frames @ 16 kHz)",
                   margin=f"{ms}:1 min (hdr {hs}:1{(', body ' + bs + ':1') if prev else ''}; {32 + len(prev)} notes)",
                   crc32=f"{h.crc32:08x}", roll=_pitch_roll(prev, a.ascii))
-        else: _play_wav(a.wav, a.ascii, a.no_audio)
-    except CodecError as exc:
-        print(f"bytesong: error: {exc}", file=sys.stderr)
-        return 1
+        elif a.command[0] == "p": _play_wav(a.wav, a.ascii, a.no_audio)
+        else: _demo(a.pick, a.ascii, a.no_audio)
+    except CodecError as exc: return print(f"bytesong: error: {exc}", file=sys.stderr) or 1
     return 0
 
 
