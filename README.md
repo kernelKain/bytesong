@@ -83,14 +83,14 @@ python3 -m unittest discover -s tests -v
 
 | Command (alias) | Purpose | Flags |
 |---|---|---|
-| `python3 bytesong.py encode` (`e`) `[<input> \| - \| -t <text>] [-o <wav>]` | Turn a `0..64 KB` file, raw `stdin` (`-`), or inline UTF-8 text into a `.wav` (`-t` defaults to `--slow` & `postcard.wav`; files default to `--musical` & `<stem>.wav`) | `--slow` (`150 ms`), `--fast` (`22 ms`), `--mood bright\|lofi\|8bit\|synth`, `--key <pass\|->`, `--play`, `--ascii` |
+| `python3 bytesong.py encode` (`e`) `[<input> \| - \| -t <text>] [-o <wav>]` | Turn a `0..64 KB` file, raw `stdin` (`-`), or inline UTF-8 text into a `.wav` (`-t` defaults to `--slow` & `postcard.wav`; files default to `--musical` & `<stem>.wav`) | `--slow` (`150 ms`), `--fast` (`22 ms`), `--mood bright\|lofi\|8bit\|synth`, `--key <pass\|->`, `--play` |
 | `python3 bytesong.py decode` (`d`) `<wav> [-o <output>]` | Demodulate PCM waveform back to exact bytes (auto-detects `v1..v4` tempo, mood, lock); omit `-o` to print UTF-8 text to `stdout` | `--key <passphrase\|->` |
 | `python3 bytesong.py verify` (`v`) `<input> <wav>` | Check bit-for-bit match against the original file (or `-` for `stdin`) without writing output | `--key <passphrase\|->` |
-| `python3 bytesong.py inspect` (`i`) `<wav>` | Read header, mode/mood/lock, note count, duration, live Goertzel `MARGIN`, `CRC32`, and pitch roll (header + first 64 notes) | `--ascii` |
-| `python3 bytesong.py play` (`p`) `<wav>` | Live 20 FPS 24-bit gradient 16-bar Goertzel spectrum + `[KICK] [SNARE] [HAT]` drum pads synced to OS audio (`[silent]` fallback) | `--no-audio`, `--ascii` |
-| `python3 bytesong.py demo [num\|name]` | Interactive numbered jukebox over `examples/*.wav` (non-TTY safe); jump straight to a track by number or name substring | `--no-audio`, `--ascii` |
+| `python3 bytesong.py inspect` (`i`) `<wav>` | Read header, mode/mood/lock, note count, duration, live Goertzel `MARGIN`, `CRC32`, and pitch roll (header + first 64 notes) | — |
+| `python3 bytesong.py play` (`p`) `<wav>` | Live 20 FPS 24-bit gradient 16-bar Goertzel spectrum + `[KICK] [SNARE] [HAT]` drum pads synced to OS audio (`[silent]` fallback) | `--no-audio` |
+| `python3 bytesong.py demo [num\|name]` | Interactive numbered jukebox over `examples/*.wav` (non-TTY safe); jump straight to a track by number or name substring | `--no-audio` |
 
-- **Terminal UX & Pipe Safety:** Interactive UTF-8 TTYs get 78-col mood-tinted 24-bit ANSI boxed cards (`bright` cyan, `lofi` amber, `8bit` arcade green, `synth` magenta) and the live drum-pad deck. Pipes, redirected `stdout`, `--ascii`, and `NO_COLOR=1` automatically suppress all ANSI escapes and stay strictly `<= 80` columns.
+- **Terminal UX & Pipe Safety:** Interactive UTF-8 TTYs get 78-col mood-tinted 24-bit ANSI boxed cards (`bright` cyan, `lofi` amber, `8bit` arcade green, `synth` magenta) and the live drum-pad deck. Pipes, redirected `stdout`, and `NO_COLOR=1` automatically suppress all ANSI escapes and stay strictly `<= 80` columns.
 - **Exit codes:** `0` on success, `1` on typed `bytesong: error: <category>: <message>` (`stderr`, zero tracebacks across `io`, `limit`, `format`, `truncated`, `corrupt`, `mismatch`, `locked`), `2` on CLI usage errors.
 
 ---

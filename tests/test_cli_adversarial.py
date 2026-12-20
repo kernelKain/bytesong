@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -54,8 +55,8 @@ class TestCLIAdversarial(unittest.TestCase):
                 helpers.run_cli("verify", str(orig), str(locked_wav), "--key", "pw")[0], 0
             )
 
-    def test_09_inspect_ascii_roll_and_long_path_ellipsis(self) -> None:
-        """Case 9 (AC-05, AC-13): inspect metadata, --ascii roll, >90-char path <= 80 cols."""
+    def test_09_inspect_piped_ascii_roll_and_long_path_ellipsis(self) -> None:
+        """Case 9 (AC-05, AC-13): inspect metadata, ASCII roll when piped, >90-char path <= 80 cols."""
         with tempfile.TemporaryDirectory() as tmp:
             deep = Path(tmp) / ("long_segment_" * 5)
             deep.mkdir()
@@ -63,12 +64,12 @@ class TestCLIAdversarial(unittest.TestCase):
             wav = deep / "very_long_output_melody_filename_exceeding_ninety_characters.wav"
             self.assertGreater(len(str(wav)), 90)
             inp.write_bytes(b"pentatonic roll preview data 0123456789")
-            code, enc_out, _ = helpers.run_cli("encode", str(inp), "-o", str(wav), "--ascii")
+            code, enc_out, _ = helpers.run_cli("encode", str(inp), "-o", str(wav))
             self.assertEqual(code, 0)
             helpers.assert_80_cols(self, enc_out)
 
             before_mtime = wav.stat().st_mtime_ns
-            code, ins_out, stderr = helpers.run_cli("inspect", str(wav), "--ascii")
+            code, ins_out, stderr = helpers.run_cli("inspect", str(wav))
             self.assertEqual((code, stderr), (0, ""))
             self.assertEqual(wav.stat().st_mtime_ns, before_mtime)
             self.assertIn("...", ins_out)
@@ -399,7 +400,7 @@ class TestCLIAdversarial(unittest.TestCase):
         self.assertIn("usage: bytesong", p_noargs.stderr)
 
     def test_25_ansi_cards_and_no_color_suppression(self) -> None:
-        """AC-20 (S-08): UTF-8 TTY renders <=80-col 24-bit ANSI mood cards; --ascii/NO_COLOR/pipes strip ANSI."""
+        """AC-20 (S-08): UTF-8 TTY renders <=80-col 24-bit ANSI mood cards; NO_COLOR/pipes strip ANSI."""
         ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
         class FakeTTY(io.StringIO):
@@ -409,7 +410,7 @@ class TestCLIAdversarial(unittest.TestCase):
                 return True
 
         with tempfile.TemporaryDirectory() as tmp:
-            for mood, (_, _, _, _, rgb) in bytesong.MOODS.items():
+            for mood, (_, _, rgb) in bytesong.MOODS.items():
                 wav = Path(tmp) / f"{mood}.wav"
                 tty_out = FakeTTY()
                 with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(tty_out):
@@ -423,7 +424,7 @@ class TestCLIAdversarial(unittest.TestCase):
                     self.assertLessEqual(len(ansi_re.sub("", line)), 80)
 
             wav = Path(tmp) / "synth.wav"
-            for flags, env_patch in ((["--ascii"], {}), ([], {"NO_COLOR": "1"})):
+            for flags, env_patch in (([], {"NO_COLOR": "1"}),):
                 tty_plain = FakeTTY()
                 with mock.patch.dict(os.environ, env_patch), contextlib.redirect_stdout(tty_plain):
                     code = bytesong.main(["inspect", str(wav), *flags])
@@ -604,3 +605,47 @@ class TestCLIAdversarial(unittest.TestCase):
              contextlib.redirect_stdout(tty_out):
             self.assertEqual(bytesong.main(["demo", "--no-audio"]), 0)
         self.assertIn("bytesong demo", tty_out.getvalue())
+
+    def test_30_overwrite_guard_ctrl_c_and_broken_pipe(self) -> None:
+        """AC-25 (R1-R3): `e song.wav` never clobbers its input, Ctrl+C exits 130, `| head` exits quietly."""
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                # R1: encoding a .wav (any case) without -o writes <stem>.bytesong.wav and leaves the input intact
+                for name in ("song.wav", "LOUD.WAV"):
+                    original = b"RIFF-not-really-audio " + name.encode()
+                    Path(name).write_bytes(original)
+                    code, out, err = helpers.run_cli("e", name)
+                    self.assertEqual((code, err), (0, ""))
+                    self.assertEqual(Path(name).read_bytes(), original)
+                    target = Path(name).with_suffix(".bytesong.wav")
+                    self.assertTrue(target.exists(), target)
+                    self.assertEqual(helpers.run_cli("v", name, str(target))[0], 0)
+                # Non-.wav inputs keep the plain <stem>.wav default
+                Path("memo.txt").write_bytes(b"memo")
+                self.assertEqual(helpers.run_cli("e", "memo.txt")[0], 0)
+                self.assertTrue(Path("memo.wav").exists())
+            finally:
+                os.chdir(old_cwd)
+
+            # R3: Ctrl+C at the silent passphrase prompt exits 130 with no traceback and no output file
+            wav = Path(tmp) / "ctrl_c.wav"
+            with mock.patch("getpass.getpass", side_effect=KeyboardInterrupt):
+                code, out, err = helpers.run_cli("e", "-t", "secret", "--key", "-", "-o", str(wav))
+            self.assertEqual((code, out, err), (130, "", ""))
+            self.assertFalse(wav.exists())
+
+            # R2: a reader that closes the pipe before reading (`d song.wav | true`) gets no traceback on stderr
+            txt, song = Path(tmp) / "lyrics.txt", Path(tmp) / "lyrics.wav"
+            txt.write_bytes(b"la " * 700)
+            self.assertEqual(helpers.run_cli("encode", str(txt), "-o", str(song), "--fast")[0], 0)
+            proc = subprocess.Popen(
+                [sys.executable, str(helpers.SOURCE_PATH), "d", str(song)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            proc.stdout.close()
+            stderr = proc.stderr.read().decode()
+            proc.stderr.close()
+            self.assertEqual(proc.wait(timeout=60), 1)
+            self.assertEqual(stderr, "")

@@ -121,8 +121,8 @@ class TestFraming(unittest.TestCase):
     def test_passphrase_lock_and_lofi_header_flags(self) -> None:
         """AC-15 framing: FLAG_LOFI/FLAG_LOCKED bits, 8-B random salt, missing/wrong/right key."""
         msg = b"Meet at the rooftop at 9pm!"
-        hdr1, hdr_bytes1, pay1 = bytesong.pack_frame(msg, fast=True, lofi=True, key="rooftop")
-        _, _, pay2 = bytesong.pack_frame(msg, fast=True, lofi=True, key="rooftop")
+        hdr1, hdr_bytes1, pay1 = bytesong.pack_frame(msg, fast=True, key="rooftop", mood="lofi")
+        _, _, pay2 = bytesong.pack_frame(msg, fast=True, key="rooftop", mood="lofi")
 
         # Random 8-byte salt makes identical messages + keys produce distinct payloads
         self.assertNotEqual(pay1[:8], pay2[:8])
@@ -130,7 +130,7 @@ class TestFraming(unittest.TestCase):
 
         unpacked = bytesong.unpack_header(hdr_bytes1)
         self.assertEqual(unpacked, hdr1)
-        self.assertTrue((unpacked.fast, unpacked.lofi, unpacked.locked) == (True, True, True))
+        self.assertTrue((unpacked.fast, unpacked.mood == "lofi", unpacked.locked) == (True, True, True))
         self.assertEqual(unpacked.payload_len, len(msg) + bytesong.SALT_SIZE)
 
         with self.assertRaises(bytesong.CodecError) as ctx:
@@ -158,7 +158,6 @@ class TestFraming(unittest.TestCase):
                 unpacked = bytesong.unpack_header(hdr_bytes)
                 self.assertEqual(unpacked, hdr)
                 self.assertEqual(unpacked.mood, mood)
-                self.assertEqual(unpacked.lofi, mood == "lofi")
                 self.assertEqual(bytesong.unpack_payload(unpacked, pay), b"mood framing test")
 
         # Unsupported version 5 with valid recomputed hdr_crc8 must still fail with error: format

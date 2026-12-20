@@ -1,4 +1,4 @@
-"""Acoustic DSP, dual-tempo, +-2 LSB dither, 2-voice bright/lofi, and performance tests."""
+"""Acoustic DSP, tempos, +-2 LSB dither, DNA chord pads, drums, and performance tests."""
 
 from array import array
 from pathlib import Path
@@ -19,7 +19,7 @@ except ImportError:
 
 
 class TestAcoustic(unittest.TestCase):
-    """Cases 6–7, AC-08, AC-09, AC-14 (bright 2-voice), AC-15 (lofi 2-voice), CHK-05."""
+    """Cases 6–7, AC-08, AC-09, AC-14/AC-25 (chord pads), AC-15 (lofi), AC-22 (slow), CHK-05."""
 
     def test_06_fast_mode_under_half_frames_auto_decodes(self) -> None:
         """Case 6: 4 KB --fast round-trip (< 50% frames vs --musical, auto-decoded)."""
@@ -75,14 +75,30 @@ class TestAcoustic(unittest.TestCase):
                     _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(fresh))
                     self.assertEqual(recovered, payload)
 
-    def test_17_two_voice_bassline_timbre_and_margin(self) -> None:
-        """AC-14 (S-02): 2-voice bright I-V-vi-IV bass, peak <= 24k, ratio >= 10, MARGIN."""
+    def _assert_chord_pads(self, hdr, nibbles, pcm, mood, stride, edge) -> None:
+        """Each body note is exactly its bar's chord-pad table entry, and the pad tones are really there."""
+        prog, chord_len, core = bytesong.PROGS[hdr.crc32 & 3], (16 if hdr.fast else 8), stride - 2 * edge
+        for i, nib in enumerate(nibbles):
+            b1, b2, _ = prog[(i // chord_len) & 3]
+            off = (bytesong.HEADER_FRAMES + i * stride) * 2
+            note = bytesong._note_table(stride, edge, (b1 * 50, b2 * 50), mood, ".")[nib]
+            self.assertEqual(pcm[off : off + stride * 2], note, f"note {i} is not its bar's chord-pad entry")
+        for b1, b2, _ in prog:
+            pad = array("h", bytesong._note_table(stride, edge, (b1 * 50, b2 * 50), mood, ".")[0])
+            solo = array("h", bytesong._note_table(stride, edge, (0, 0), mood, ".")[0])
+            diff = [pad[j] - solo[j] for j in range(edge, edge + core)]
+            for hz in (b1 * 50, b2 * 50):
+                # The pad is 2200-amplitude per tone; allow rounding slack.
+                self.assertGreater(helpers.goertzel_bin_power(diff, hz), (2000.0 * core / 2) ** 2)
+
+    def test_17_chord_pad_timbre_and_margin(self) -> None:
+        """AC-14/AC-25: bright DNA chord pads under the melody, peak <= 24k, edges <= 64, ratio >= 10, MARGIN."""
         rng = random.Random(20261220)
         payload = rng.randbytes(48)
         with tempfile.TemporaryDirectory() as tmp:
             for fast in (False, True):
                 with self.subTest(fast=fast):
-                    hdr, _, pcm = bytesong.encode_pcm(payload, fast=fast)
+                    hdr, nibbles, pcm = bytesong.encode_pcm(payload, fast=fast)
                     samples = array("h", pcm)
                     if sys.byteorder != "little":
                         samples.byteswap()
@@ -101,30 +117,22 @@ class TestAcoustic(unittest.TestCase):
                         self.assertLessEqual(abs(samples[off]), 64)
                         self.assertLessEqual(abs(samples[off + stride - 1]), 64)
 
+                    # Header stays a solo chime: no chord-pad energy at any pad frequency.
                     hdr_core = bytesong.N_FAST - 2 * bytesong.E_FAST
                     hdr_seg = samples[bytesong.E_FAST : bytesong.E_FAST + hdr_core]
-                    for bass_hz in bytesong.BASS_FREQS:
-                        self.assertLess(
-                            helpers.goertzel_bin_power(hdr_seg, bass_hz),
-                            (200.0 * hdr_core / 2) ** 2,
-                        )
-
-                    chord_len, core = (16 if fast else 8), stride - 2 * edge
-                    for chord_idx, bass_hz in enumerate(bytesong.BASS_FREQS):
-                        seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
-                        # Worst-case 320-sample sidelobe from 675 Hz melody on 450 Hz bass is ~2893.2.
-                        self.assertGreater(
-                            helpers.goertzel_bin_power(samples[seg_start : seg_start + core], bass_hz),
-                            (2500.0 * core / 2) ** 2,
-                        )
+                    for dyad in helpers.chord_dyads():
+                        for hz in dyad:
+                            self.assertLess(helpers.goertzel_bin_power(hdr_seg, hz), (200.0 * hdr_core / 2) ** 2)
+                    if sys.byteorder == "little":
+                        self._assert_chord_pads(hdr, nibbles, pcm, "bright", stride, edge)
 
                     dithered = array(
                         "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
                     )
-                    hdr_margin = bytesong._min_margin(
+                    hdr_margin = helpers.min_margin(
                         dithered, 0, bytesong.HEADER_NIBBLES, bytesong.N_FAST, bytesong.E_FAST
                     )
-                    body_margin = bytesong._min_margin(
+                    body_margin = helpers.min_margin(
                         dithered, bytesong.HEADER_FRAMES, hdr.payload_len * 2, stride, edge
                     )
                     self.assertGreaterEqual(min(hdr_margin, body_margin), 10.0)
@@ -150,12 +158,13 @@ class TestAcoustic(unittest.TestCase):
                 helpers.assert_80_cols(self, ins_out)
 
     def test_18_lofi_mood_exhaustive_acoustics_dither_and_parseval(self) -> None:
-        """AC-15 (S-03): Lo-Fi 16x4 notes/chords, +-2 dither, ratio >= 10, Parseval exactness."""
+        """AC-15 (S-03): Lo-Fi 16 notes x DNA chord pads, +-2 dither, ratio >= 10, Parseval exactness."""
         rng = random.Random(20261221)
         payload = bytes(range(256))
+        lofi_coeffs = bytesong.MOOD_COEFFS["lofi"]
         for fast in (False, True):
             with self.subTest(fast=fast):
-                hdr, body_nibbles, pcm = bytesong.encode_pcm(payload, fast=fast, lofi=True, key="lofi")
+                hdr, body_nibbles, pcm = bytesong.encode_pcm(payload, fast=fast, mood="lofi", key="lofi")
                 samples = array("h", pcm)
                 if sys.byteorder != "little":
                     samples.byteswap()
@@ -166,35 +175,19 @@ class TestAcoustic(unittest.TestCase):
                     if fast
                     else (bytesong.N_MUSICAL, bytesong.E_MUSICAL)
                 )
-                chord_len, core = (16 if fast else 8), stride - 2 * edge
-                for chord_idx, bass_hz in enumerate(bytesong.LOFI_BASS):
-                    seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
-                    # Worst-case 320-sample sidelobe from 675 Hz melody on 450 Hz bass is ~2893.2.
-                    self.assertGreater(
-                        helpers.goertzel_bin_power(samples[seg_start : seg_start + core], bass_hz),
-                        (2500.0 * core / 2) ** 2,
-                    )
+                if sys.byteorder == "little":
+                    self._assert_chord_pads(hdr, body_nibbles, pcm, "lofi", stride, edge)
 
                 # Apply +-2 LSB dither and verify margin >= 10.0 + Parseval early-exit exactness
                 dithered = array(
                     "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
                 )
-                body_margin = bytesong._min_margin(
-                    dithered,
-                    bytesong.HEADER_FRAMES,
-                    hdr.payload_len * 2,
-                    stride,
-                    edge,
-                    bytesong.LOFI_COEFFS,
+                body_margin = helpers.min_margin(
+                    dithered, bytesong.HEADER_FRAMES, hdr.payload_len * 2, stride, edge, lofi_coeffs
                 )
                 self.assertGreaterEqual(body_margin, 10.0)
                 decoded = bytesong._decode_nibbles(
-                    dithered,
-                    bytesong.HEADER_FRAMES,
-                    hdr.payload_len * 2,
-                    stride,
-                    edge,
-                    bytesong.LOFI_COEFFS,
+                    dithered, bytesong.HEADER_FRAMES, hdr.payload_len * 2, stride, edge, lofi_coeffs
                 )
                 self.assertEqual(decoded, body_nibbles)
                 _, _, recovered = bytesong.decode_pcm(dithered, key="lofi")
@@ -220,26 +213,23 @@ class TestAcoustic(unittest.TestCase):
                         self.assertEqual(dhdr.mood, mood)
                         self.assertEqual(recovered, payload)
 
-    def test_21_exhaustive_784_config_parseval_proof(self) -> None:
-        """AC-17/AC-19: prove all 784 4-mood/chord/kick configs clear Parseval & kick bounds."""
-        configs = [
-            ("header", bytesong.N_FAST, bytesong.E_FAST, 0, "bright", False, 20.0, 20.0),
-        ]
-        for mood, (_, basses, _, kicks, _) in bytesong.MOODS.items():
+    def test_21_exhaustive_chord_pad_parseval_proof(self) -> None:
+        """AC-19/AC-25: all 65 header + 4-mood x 2-tempo x 8-chord-pad tables clear the Parseval bounds."""
+        configs = [("header", bytesong.N_FAST, bytesong.E_FAST, (0, 0), "bright", 20.0, 20.0)]
+        for mood in bytesong.MOOD_NAMES:
             probe_min = 99.0 if mood == "synth" else 20.0
             for label, total, edge, full_min in (
                 ("mus", bytesong.N_MUSICAL, bytesong.E_MUSICAL, 69.0),
                 ("fast", bytesong.N_FAST, bytesong.E_FAST, probe_min),
             ):
-                for bf in basses:
-                    for kick in ((False, True) if kicks else (False,)):
-                        configs.append((f"{mood}_{label}", total, edge, bf, mood, kick, probe_min, full_min))
+                for dyad in helpers.chord_dyads():
+                    configs.append((f"{mood}_{label}", total, edge, dyad, mood, probe_min, full_min))
 
         probe_len = bytesong.N_FAST - 2 * bytesong.E_FAST
         checked = 0
-        for label, total, edge, bass_freq, mood, kick, probe_min, full_min in configs:
+        for label, total, edge, dyad, mood, probe_min, full_min in configs:
             coeffs = bytesong.MOOD_COEFFS[mood]
-            table = bytesong._note_table(total, edge, bass_freq, mood, kick)
+            table = bytesong._note_table(total, edge, dyad, mood, ".")
             core = total - 2 * edge
             for nibble, note_bytes in enumerate(table):
                 arr = array("h", note_bytes)
@@ -248,38 +238,25 @@ class TestAcoustic(unittest.TestCase):
                 self.assertLessEqual(abs(arr[0]), 64)
                 self.assertLessEqual(abs(arr[-1]), 64)
                 self.assertLessEqual(max(abs(s) for s in arr), 24_000)
-
-                # Verify 100 Hz rhythmic kick energy presence on kick notes and absence on non-kick notes
-                # (in 320-sample --fast windows, half-integer 675 Hz sidelobe at 100 Hz is ~425 vs 2400 kick).
-                seg_core = arr[edge : edge + core].tolist()
-                kick_power = helpers.goertzel_bin_power(seg_core, 100)
-                if kick:
-                    self.assertGreater(kick_power, (1800.0 * core / 2) ** 2)
-                else:
-                    ceil_amp = 10.0 if core == 640 else 500.0
-                    self.assertLess(kick_power, (ceil_amp * core / 2) ** 2)
-
                 for win_len, min_ratio in ((probe_len, probe_min), (core, full_min)):
                     seg = arr[edge : edge + win_len].tolist()
                     powers = bytesong.goertzel_powers(seg, 0.0, coeffs)
                     thresh = 0.30 * win_len * sum(x * x for x in seg)
                     winner = max(range(16), key=powers.__getitem__)
-                    self.assertEqual(
-                        winner, nibble, f"{label} bass={bass_freq} kick={kick} nibble={nibble} win={win_len}"
-                    )
+                    self.assertEqual(winner, nibble, f"{label} pad={dyad} nibble={nibble} win={win_len}")
                     self.assertGreaterEqual(powers[nibble] / thresh, 1.35)
                     worst_wrong = max(p for i, p in enumerate(powers) if i != nibble)
                     self.assertLessEqual(worst_wrong / thresh, 0.08)
                     self.assertGreaterEqual(powers[nibble] / worst_wrong, min_ratio)
-                checked += 1
-        self.assertEqual(checked, 784)
+            checked += 1
+        self.assertEqual(checked, 65)
 
     def test_performance_and_envelope(self) -> None:
         """CHK-05 / AC-01 / AC-09 / AC-14 / AC-15: edges <= 64, peak <= 24k, self round-trip <= 5s."""
         for total, edge in ((bytesong.N_MUSICAL, bytesong.E_MUSICAL), (bytesong.N_FAST, bytesong.E_FAST)):
-            for lofi, basses in ((False, (0, *bytesong.BASS_FREQS)), (True, bytesong.LOFI_BASS)):
-                for bass_freq in basses:
-                    for note_bytes in bytesong._note_table(total, edge, bass_freq, lofi):
+            for mood in ("bright", "lofi"):
+                for dyad in ((0, 0), *helpers.chord_dyads()):
+                    for note_bytes in bytesong._note_table(total, edge, dyad, mood):
                         arr = array("h", note_bytes)
                         if sys.byteorder != "little":
                             arr.byteswap()

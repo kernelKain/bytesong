@@ -64,3 +64,16 @@ def goertzel_bin_power(segment, freq: int) -> float:
     for x in segment:
         s1, s2 = x + coeff * s1 - s2, s1
     return s1 * s1 + s2 * s2 - coeff * s1 * s2
+
+
+def min_margin(samples, start, count, stride, edge, coeffs=None, core=0) -> float:
+    """Minimum Goertzel winner/runner-up ratio over `count` notes (the inspect MARGIN metric)."""
+    margins: list[float] = []
+    coeffs = bytesong.MOOD_COEFFS["bright"] if coeffs is None else coeffs
+    bytesong._decode_nibbles(samples, start, count, stride, edge, coeffs, core, margins)
+    return min(margins, default=float("inf"))
+
+
+def chord_dyads() -> list[tuple[int, int]]:
+    """Every distinct two-note chord pad (Hz) used by the Musical DNA progressions."""
+    return sorted({(b1 * 50, b2 * 50) for prog in bytesong.PROGS for b1, b2, _ in prog})

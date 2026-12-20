@@ -111,7 +111,7 @@ By Parseval's theorem, real single-bin Goertzel energy is bounded above by `0.5 
 
 | Exit code | Meaning | Format |
 |---|---|---|
-| `0` | Success | 78-col 24-bit ANSI mood card on UTF-8 TTY; zero-ANSI `<= 80`-col Swiss rows when piped, on `--ascii`, or with `NO_COLOR=1` (or raw UTF-8 text on `decode` without `-o`). |
+| `0` | Success | 78-col 24-bit ANSI mood card on UTF-8 TTY; zero-ANSI `<= 80`-col Swiss rows when piped or with `NO_COLOR=1` (or raw UTF-8 text on `decode` without `-o`). |
 | `1` | Typed codec error | `bytesong: error: <category>: <message>` on `stderr`, zero Python tracebacks, zero partial output files. |
 | `2` | CLI argument usage error | Standard `argparse` message on `stderr` (including no-args invocation). |
 
