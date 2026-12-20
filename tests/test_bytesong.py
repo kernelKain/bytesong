@@ -244,7 +244,7 @@ class TestCodec(unittest.TestCase):
             self.assertEqual((code, stderr), (0, ""))
             self.assertEqual(wav.stat().st_mtime_ns, before_mtime)
             self.assertIn("...", ins_out)
-            for label in ("MODE", "ENCODING", "NOTES", "DURATION", "CRC32", "ROLL"):
+            for label in ("MODE", "ENCODING", "NOTES", "DURATION", "MARGIN", "CRC32", "ROLL"):
                 self.assertIn(label, ins_out)
             self._assert_80_cols(ins_out)
             # Confirm ROLL characters are strictly plain ASCII palette
@@ -374,15 +374,98 @@ class TestCodec(unittest.TestCase):
             bytesong.unpack_payload(bomb_hdr, bomb)
         self.assertEqual(ctx.exception.category, "corrupt")
 
+    def test_17_two_voice_bassline_timbre_and_margin(self) -> None:
+        """AC-14 (S-02): 2-voice I-V-vi-IV bass, warm timbre, peak <= 24k, ratio >= 10, MARGIN."""
+        rng = random.Random(20261220)
+        payload = rng.randbytes(48)  # 96 nibbles -> covers >= 4 chords in both musical (8) and fast (16)
+        with tempfile.TemporaryDirectory() as tmp:
+            for fast in (False, True):
+                with self.subTest(fast=fast):
+                    hdr, _, pcm = bytesong.encode_pcm(payload, fast=fast)
+                    samples = array("h", pcm)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    # Zero clipping headroom and click-free note edges across full PCM stream
+                    self.assertLessEqual(max(abs(s) for s in samples), 24_000)
+                    stride, edge = (
+                        (bytesong.N_FAST, bytesong.E_FAST)
+                        if fast
+                        else (bytesong.N_MUSICAL, bytesong.E_MUSICAL)
+                    )
+                    for i in range(bytesong.HEADER_NIBBLES):
+                        off = i * bytesong.N_FAST
+                        self.assertLessEqual(abs(samples[off]), 64)
+                        self.assertLessEqual(abs(samples[off + bytesong.N_FAST - 1]), 64)
+                    for i in range(hdr.payload_len * 2):
+                        off = bytesong.HEADER_FRAMES + i * stride
+                        self.assertLessEqual(abs(samples[off]), 64)
+                        self.assertLessEqual(abs(samples[off + stride - 1]), 64)
+
+                    # Verify bassline is absent in solo header and genuinely active across all 4 body chords
+                    hdr_core = bytesong.N_FAST - 2 * bytesong.E_FAST
+                    hdr_seg = samples[bytesong.E_FAST : bytesong.E_FAST + hdr_core]
+                    for bass_hz in bytesong.BASS_FREQS:
+                        coeff = 2.0 * math.cos(2.0 * math.pi * bass_hz / bytesong.SAMPLE_RATE)
+                        s1 = s2 = 0.0
+                        for x in hdr_seg:
+                            s1, s2 = x + coeff * s1 - s2, s1
+                        self.assertLess(s1 * s1 + s2 * s2 - coeff * s1 * s2, (200.0 * hdr_core / 2) ** 2)
+
+                    chord_len = 16 if fast else 8
+                    core = stride - 2 * edge
+                    for chord_idx, bass_hz in enumerate(bytesong.BASS_FREQS):
+                        coeff = 2.0 * math.cos(2.0 * math.pi * bass_hz / bytesong.SAMPLE_RATE)
+                        seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
+                        s1 = s2 = 0.0
+                        for x in samples[seg_start : seg_start + core]:
+                            s1, s2 = x + coeff * s1 - s2, s1
+                        bass_power = s1 * s1 + s2 * s2 - coeff * s1 * s2
+                        self.assertGreater(bass_power, (3000.0 * core / 2) ** 2)
+
+                    # Apply +-2 LSB dither and verify >= 10.0 Goertzel margin + lossless recovery
+                    dithered = array(
+                        "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
+                    )
+                    hdr_margin = bytesong._min_margin(
+                        dithered, 0, bytesong.HEADER_NIBBLES, bytesong.N_FAST, bytesong.E_FAST
+                    )
+                    body_margin = bytesong._min_margin(
+                        dithered, bytesong.HEADER_FRAMES, hdr.payload_len * 2, stride, edge
+                    )
+                    self.assertGreaterEqual(min(hdr_margin, body_margin), 10.0)
+                    if sys.byteorder != "little":
+                        dithered.byteswap()
+                    wav = Path(tmp) / f"s02_{int(fast)}.wav"
+                    bytesong.write_wav_pcm(wav, dithered.tobytes())
+                    _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(wav))
+                    self.assertEqual(recovered, payload)
+
+                    code, ins_out, stderr = _run_cli("inspect", str(wav))
+                    self.assertEqual((code, stderr), (0, ""))
+                    self.assertIn("MARGIN     ", ins_out)
+                    self._assert_80_cols(ins_out)
+
+            # Edge cases for inspect MARGIN formatting: 0 B empty and 0xFF (>9999:1 body ratio)
+            for label, data in (("empty", b""), ("ff", b"\xff")):
+                inp, wav = Path(tmp) / f"{label}.bin", Path(tmp) / f"{label}.wav"
+                inp.write_bytes(data)
+                self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav))[0], 0)
+                code, ins_out, stderr = _run_cli("inspect", str(wav))
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertIn("MARGIN     ", ins_out)
+                self._assert_80_cols(ins_out)
+
     def test_performance_and_envelope(self) -> None:
-        """CHK-05 / AC-01 / AC-09: click-free edges, self round-trip <= 5.0s, recovered --help."""
+        """CHK-05 / AC-01 / AC-09 / AC-14: click-free edges, peak <= 24k, self round-trip <= 5.0s."""
         for total, edge in ((bytesong.N_MUSICAL, bytesong.E_MUSICAL), (bytesong.N_FAST, bytesong.E_FAST)):
-            for note_bytes in bytesong._note_table(total, edge):
-                arr = array("h", note_bytes)
-                if sys.byteorder != "little":
-                    arr.byteswap()
-                self.assertLessEqual(abs(arr[0]), 64)
-                self.assertLessEqual(abs(arr[-1]), 64)
+            for bass_freq in (0, *bytesong.BASS_FREQS):
+                for note_bytes in bytesong._note_table(total, edge, bass_freq):
+                    arr = array("h", note_bytes)
+                    if sys.byteorder != "little":
+                        arr.byteswap()
+                    self.assertLessEqual(abs(arr[0]), 64)
+                    self.assertLessEqual(abs(arr[-1]), 64)
+                    self.assertLessEqual(max(abs(s) for s in arr), 24_000)
 
         with tempfile.TemporaryDirectory() as tmp:
             wav, rec = Path(tmp) / "bytesong.wav", Path(tmp) / "recovered.py"

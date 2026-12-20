@@ -27,6 +27,7 @@ MAX_WAV_FRAMES = HEADER_FRAMES + MAX_INPUT_BYTES * 2 * N_MUSICAL
 # Just-Intonation Major Pentatonic (1:9/8:5/4:3/2:5/3) on k * 25 Hz bins so
 # every tone completes exact integer cycles in 640 samples (0.0 crosstalk).
 FREQS = (600, 675, 750, 900, 1000, 1200, 1350, 1500, 1800, 2000, 2400, 2700, 3000, 3600, 4000, 4800)
+BASS_FREQS = (300, 450, 250, 400)
 GOERTZEL_COEFFS = tuple(2.0 * math.cos(2.0 * math.pi * f / SAMPLE_RATE) for f in FREQS)
 _SUMPROD = getattr(math, "sumprod", lambda a, b: sum(x * y for x, y in zip(a, b)))
 
@@ -118,21 +119,26 @@ def unpack_payload(header: FrameHeader, payload: bytes) -> bytes:
     return raw
 
 
-@lru_cache(maxsize=4)
-def _note_table(total_samples: int, edge_samples: int) -> tuple[bytes, ...]:
+@lru_cache(maxsize=10)
+def _note_table(total_samples: int, edge_samples: int, bass_freq: int = 0) -> tuple[bytes, ...]:
     """Precompute 16 raised-cosine pentatonic note PCM buffers for O(N) synthesis.
 
     Outer cosine ramps start and end at 0 to prevent speaker clicks while
     leaving the interior slice unwindowed for zero-crosstalk Goertzel bins.
+    Each melody adds a Nyquist-safe 0.12 2nd harmonic; body tables also layer
+    an orthogonal I-V-vi-IV bass (exact 50 Hz multiples below 600 Hz).
     """
     env = [1.0] * total_samples
     for i in range(edge_samples):
         env[i] = env[total_samples - 1 - i] = 0.5 * (1.0 - math.cos(math.pi * i / edge_samples))
+    bass_step = 2.0 * math.pi * bass_freq / SAMPLE_RATE
+    bass = [3800.0 * math.sin(bass_step * i) if bass_freq else 0.0 for i in range(total_samples)]
     notes: list[bytes] = []
     for freq in FREQS:
-        amp = 18000.0 * ((600.0 / freq) ** 0.2)
-        step = 2.0 * math.pi * freq / SAMPLE_RATE
-        pcm = array("h", (int(round(amp * env[i] * math.sin(step * i))) for i in range(total_samples)))
+        amp = 15500.0 * ((600.0 / freq) ** 0.2)
+        step, h2 = 2.0 * math.pi * freq / SAMPLE_RATE, (0.12 if 2 * freq < SAMPLE_RATE // 2 else 0.0)
+        vals = (amp * (math.sin(step * i) + h2 * math.sin(2.0 * step * i)) + bass[i] for i in range(total_samples))
+        pcm = array("h", (int(round(e * v)) for e, v in zip(env, vals)))
         if sys.byteorder != "little":
             pcm.byteswap()
         notes.append(pcm.tobytes())
@@ -142,15 +148,18 @@ def _note_table(total_samples: int, edge_samples: int) -> tuple[bytes, ...]:
 def encode_pcm(data: bytes, fast: bool = False) -> tuple[FrameHeader, list[int], bytes]:
     """Encode raw bytes into header metadata, body nibbles, and 16-bit mono PCM.
 
-    The 32 header nibbles always use N_FAST (352 samples) so `decode` reads
-    the tempo flag automatically without requiring a manual `--fast` flag.
+    The 32 header nibbles always use solo N_FAST (352 samples) so `decode`
+    reads the tempo flag automatically; body notes layer an I-V-vi-IV bass
+    advancing one chord every 8 (--musical) or 16 (--fast) notes.
     """
     header, header_bytes, payload = pack_frame(data, fast=fast)
     hdr_table = _note_table(N_FAST, E_FAST)
-    body_table = hdr_table if fast else _note_table(N_MUSICAL, E_MUSICAL)
+    stride, edge, chord_len = (N_FAST, E_FAST, 16) if fast else (N_MUSICAL, E_MUSICAL, 8)
+    body_tables = tuple(_note_table(stride, edge, bf) for bf in BASS_FREQS)
     body_nibbles = bytes_to_nibbles(payload)
     pcm = b"".join(hdr_table[n] for n in bytes_to_nibbles(header_bytes))
-    return header, body_nibbles, pcm + b"".join(body_table[n] for n in body_nibbles)
+    body_pcm = b"".join(body_tables[(i // chord_len) & 3][n] for i, n in enumerate(body_nibbles))
+    return header, body_nibbles, pcm + body_pcm
 
 
 def write_wav_pcm(path: Path, pcm_bytes: bytes) -> None:
@@ -193,9 +202,7 @@ def goertzel_powers(segment: list[int], stop_at: float = 0.0) -> list[float]:
     for coeff in GOERTZEL_COEFFS:
         s1 = s2 = 0.0
         for x in segment:
-            s0 = x + coeff * s1 - s2
-            s2 = s1
-            s1 = s0
+            s1, s2 = x + coeff * s1 - s2, s1
         power = s1 * s1 + s2 * s2 - coeff * s1 * s2
         powers.append(power)
         if stop_at and power > stop_at:
@@ -214,6 +221,16 @@ def _decode_nibbles(samples: array, start: int, count: int, stride: int, edge: i
         powers = goertzel_powers(seg, scale * _SUMPROD(seg, seg))
         nibbles.append(max(range(len(powers)), key=powers.__getitem__))
     return nibbles
+
+
+def _min_margin(samples: array, start: int, count: int, stride: int, edge: int) -> float:
+    """Measure the minimum Goertzel winner/runner-up bin ratio across `count` notes."""
+    core, ratio = stride - 2 * edge, float("inf")
+    for idx in range(count):
+        seg_start = start + idx * stride + edge
+        ranked = sorted(goertzel_powers(samples[seg_start : seg_start + core].tolist()), reverse=True)
+        ratio = min(ratio, ranked[0] / ranked[1] if ranked[1] > 0.0 else float("inf"))
+    return ratio
 
 
 def decode_pcm(samples: array, inspect_only: bool = False) -> tuple[FrameHeader, list[int], bytes]:
@@ -239,11 +256,8 @@ def decode_pcm(samples: array, inspect_only: bool = False) -> tuple[FrameHeader,
 
 def _clip_path(path: Path, limit: int = 62) -> str:
     """Middle-ellipsize long paths so every Swiss output row stays <= 80 cols."""
-    text = str(path)
-    if len(text) <= limit:
-        return text
-    head = (limit - 3) // 2
-    return f"{text[:head]}...{text[-(limit - 3 - head):]}"
+    text, head = str(path), (limit - 3) // 2
+    return text if len(text) <= limit else f"{text[:head]}...{text[-(limit - 3 - head):]}"
 
 
 def _pitch_roll(nibbles: list[int], force_ascii: bool = False) -> str:
@@ -326,17 +340,22 @@ def _cmd_verify(args: argparse.Namespace) -> None:
 
 
 def _cmd_inspect(args: argparse.Namespace) -> None:
-    """Inspect bytesong .wav metadata and pitch roll without modifying any files."""
+    """Inspect bytesong .wav metadata, Goertzel margin, and pitch roll read-only."""
     samples = read_wav_pcm(args.wav)
     hdr, preview, _ = decode_pcm(samples, inspect_only=True)
-    body_notes = hdr.payload_len * 2
-    enc = "zlib" if hdr.compressed else "raw"
+    stride, edge = (N_FAST, E_FAST) if hdr.fast else (N_MUSICAL, E_MUSICAL)
+    hdr_r = _min_margin(samples, 0, HEADER_NIBBLES, N_FAST, E_FAST)
+    body_r = _min_margin(samples, HEADER_FRAMES, len(preview), stride, edge) if preview else hdr_r
+    h_s, b_s, m_s = (">9999" if r >= 9999 else f"{r:.1f}" for r in (hdr_r, body_r, min(hdr_r, body_r)))
+    detail = f"hdr {h_s}:1, body {b_s}:1" if preview else f"hdr {h_s}:1"
+    body_notes, enc = hdr.payload_len * 2, ("zlib" if hdr.compressed else "raw")
     _show(
         action="inspect", input=_clip_path(args.wav),
         mode="fast (22 ms/note)" if hdr.fast else "musical (50 ms/note)",
         encoding=f"{enc} (orig {hdr.orig_len} B, payload {hdr.payload_len} B)",
         notes=f"{HEADER_NIBBLES + body_notes} ({HEADER_NIBBLES} header + {body_notes} body)",
         duration=f"{len(samples) / SAMPLE_RATE:.2f} s ({len(samples)} frames @ 16 kHz)",
+        margin=f"{m_s}:1 min ({detail}; {HEADER_NIBBLES + len(preview)} notes)",
         crc32=f"{hdr.crc32:08x}", roll=_pitch_roll(preview, args.ascii),
     )
 
