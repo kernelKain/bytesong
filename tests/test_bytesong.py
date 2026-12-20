@@ -1,5 +1,6 @@
 """Unit tests for bytesong binary framing, safety guards, and Sprint budget."""
 
+from array import array
 import ast
 import io
 import math
@@ -7,8 +8,11 @@ from pathlib import Path
 import random
 import struct
 import sys
+import tempfile
+import time
 import tokenize
 import unittest
+import wave
 import zlib
 
 import bytesong
@@ -199,6 +203,151 @@ class TestBinaryFraming(unittest.TestCase):
         with self.assertRaises(bytesong.CodecError) as ctx:
             bytesong.unpack_payload(bomb_hdr, small_bomb)
         self.assertEqual(ctx.exception.category, "corrupt")
+
+
+class TestCodec(unittest.TestCase):
+    """AC-01, AC-06, AC-08, AC-09, EP-01, CHK-05: WAV synth and Goertzel decoder."""
+
+    def test_wav_roundtrip_and_dual_tempo_auto_decode(self) -> None:
+        rng = random.Random(20261220)
+        cases = [b"", b"\x00", b"\xff", bytes(range(256)), rng.randbytes(512)]
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, data in enumerate(cases):
+                wav_mus = Path(tmp) / f"case_{idx}_mus.wav"
+                wav_fast = Path(tmp) / f"case_{idx}_fast.wav"
+                hdr_m, _, pcm_m = bytesong.encode_pcm(data, fast=False)
+                hdr_f, _, pcm_f = bytesong.encode_pcm(data, fast=True)
+                bytesong.write_wav_pcm(wav_mus, pcm_m)
+                bytesong.write_wav_pcm(wav_fast, pcm_f)
+
+                with wave.open(str(wav_mus), "rb") as wf:
+                    self.assertEqual(
+                        (wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getcomptype()),
+                        (1, 2, bytesong.SAMPLE_RATE, "NONE"),
+                    )
+
+                samples_m = bytesong.read_wav_pcm(wav_mus)
+                samples_f = bytesong.read_wav_pcm(wav_fast)
+                dec_m_hdr, _, rec_m = bytesong.decode_pcm(samples_m)
+                dec_f_hdr, _, rec_f = bytesong.decode_pcm(samples_f)
+                self.assertEqual(dec_m_hdr, hdr_m)
+                self.assertEqual(dec_f_hdr, hdr_f)
+                self.assertEqual(rec_m, data)
+                self.assertEqual(rec_f, data)
+
+            # AC-06: 4 KB --fast frame count must be < 50% (~44%) of --musical
+            blob_4k = rng.randbytes(4096)
+            _, _, pcm_4k_m = bytesong.encode_pcm(blob_4k, fast=False)
+            _, _, pcm_4k_f = bytesong.encode_pcm(blob_4k, fast=True)
+            frames_m, frames_f = len(pcm_4k_m) // 2, len(pcm_4k_f) // 2
+            self.assertLess(frames_f / frames_m, 0.50)
+
+    def test_acoustic_only_dither_and_energy_margin(self) -> None:
+        """AC-08 & EP-01: strip WAV metadata + +-2 LSB dither, verify >= 6.0 bin energy ratio."""
+        rng = random.Random(1337)
+        payload = bytes(range(256)) + rng.randbytes(256)
+        with tempfile.TemporaryDirectory() as tmp:
+            for fast in (False, True):
+                with self.subTest(fast=fast):
+                    _, _, pcm = bytesong.encode_pcm(payload, fast=fast)
+                    samples = array("h")
+                    samples.frombytes(pcm)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    # Check min Goertzel winner/runner-up ratio >= 6.0 on clean audio
+                    stride, edge = (
+                        (bytesong.N_FAST, bytesong.E_FAST)
+                        if fast
+                        else (bytesong.N_MUSICAL, bytesong.E_MUSICAL)
+                    )
+                    core = stride - 2 * edge
+                    min_ratio = float("inf")
+                    for idx in range(64):
+                        start = bytesong.HEADER_FRAMES + idx * stride + edge
+                        ranked = sorted(
+                            bytesong.goertzel_powers(samples[start : start + core].tolist()),
+                            reverse=True,
+                        )
+                        ratio = ranked[0] / ranked[1] if ranked[1] > 0 else float("inf")
+                        min_ratio = min(min_ratio, ratio)
+                    self.assertGreaterEqual(min_ratio, 6.0)
+
+                    # Strip metadata into fresh WAV and add +-2 LSB random integer dither
+                    dithered = array(
+                        "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
+                    )
+                    if sys.byteorder != "little":
+                        dithered.byteswap()
+                    fresh_wav = Path(tmp) / f"dither_{int(fast)}.wav"
+                    bytesong.write_wav_pcm(fresh_wav, dithered.tobytes())
+                    _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(fresh_wav))
+                    self.assertEqual(recovered, payload)
+
+    def test_wav_validation_truncation_and_note_corruption(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_file = Path(tmp) / "not_a_wav.bin"
+            bad_file.write_bytes(b"definitely not a RIFF wave file")
+            with self.assertRaises(bytesong.CodecError) as ctx:
+                bytesong.read_wav_pcm(bad_file)
+            self.assertEqual(ctx.exception.category, "format")
+
+            wrong_fmt = Path(tmp) / "stereo_44k.wav"
+            with wave.open(str(wrong_fmt), "wb") as wf:
+                wf.setparams((2, 2, 44100, 0, "NONE", "not compressed"))
+                wf.writeframes(b"\x00" * 1600)
+            with self.assertRaises(bytesong.CodecError) as ctx:
+                bytesong.read_wav_pcm(wrong_fmt)
+            self.assertEqual(ctx.exception.category, "format")
+
+            # Silence 16 kHz mono WAV fails header checksum rapidly
+            silence = array("h", [0] * (bytesong.HEADER_FRAMES + 800))
+            with self.assertRaises(bytesong.CodecError) as ctx:
+                bytesong.decode_pcm(silence)
+            self.assertEqual(ctx.exception.category, "format")
+
+            # 20%-truncated bytesong WAV fails as truncated
+            _, _, pcm = bytesong.encode_pcm(b"truncate me!" * 20, fast=False)
+            samples = array("h")
+            samples.frombytes(pcm)
+            if sys.byteorder != "little":
+                samples.byteswap()
+            with self.assertRaises(bytesong.CodecError) as ctx:
+                bytesong.decode_pcm(samples[: int(len(samples) * 0.8)])
+            self.assertEqual(ctx.exception.category, "truncated")
+
+            # Zeroing one mid-payload note triggers CRC32/zlib corruption error
+            corrupted = array("h", samples)
+            mid = bytesong.HEADER_FRAMES + bytesong.N_MUSICAL * 2
+            for i in range(mid, mid + bytesong.N_MUSICAL):
+                corrupted[i] = 0
+            with self.assertRaises(bytesong.CodecError) as ctx:
+                bytesong.decode_pcm(corrupted)
+            self.assertEqual(ctx.exception.category, "corrupt")
+
+    def test_performance_and_envelope(self) -> None:
+        """CHK-05 / AC-09: click-free note edges |sample| <= 64 and self round-trip <= 5.0s."""
+        # Verify every note in both tables starts and ends within |sample| <= 64
+        for total, edge in ((bytesong.N_MUSICAL, bytesong.E_MUSICAL), (bytesong.N_FAST, bytesong.E_FAST)):
+            for note_bytes in bytesong._note_table(total, edge):
+                arr = array("h")
+                arr.frombytes(note_bytes)
+                if sys.byteorder != "little":
+                    arr.byteswap()
+                self.assertLessEqual(abs(arr[0]), 64)
+                self.assertLessEqual(abs(arr[-1]), 64)
+
+        # Self-encode + self-decode bytesong.py within 5.0s
+        src = SOURCE_PATH.read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_path = Path(tmp) / "bytesong.wav"
+            t0 = time.perf_counter()
+            hdr, _, pcm = bytesong.encode_pcm(src, fast=False)
+            bytesong.write_wav_pcm(wav_path, pcm)
+            dec_hdr, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(wav_path))
+            elapsed = time.perf_counter() - t0
+            self.assertEqual(recovered, src)
+            self.assertEqual(dec_hdr, hdr)
+            self.assertLessEqual(elapsed, 5.0, f"self round-trip took {elapsed:.3f}s > 5.0s")
 
 
 if __name__ == "__main__":
