@@ -51,17 +51,21 @@ All 16 melody bins in every mood are exact integer multiples of `25 Hz` (complet
 | `lofi` (Hz) | 500 | 600 | 675 | 750 | 900 | 1000 | 1200 | 1350 | 1500 | 1800 | 2000 | 2400 | 2700 | 3000 | 3600 | 4000 |
 | `synth` (`50 Hz` grid, Hz) | 500 | 600 | 700 | 750 | 900 | 1000 | 1200 | 1400 | 1500 | 1800 | 2000 | 2400 | 2800 | 3000 | 3600 | 4000 |
 
-### Mood Voices, Harmonics, `v1`/`v2` Bass, & `v3`/`v4` Release Decays
+### Mood Voices, Harmonics, Drum Kits, & `v3`/`v4` Release Decays
 
-| Mood | Versions / Bit | `v1`/`v2` Bass (`3800` amp) & Kick | Nyquist-Safe Harmonics (`< 8 kHz`) | `v3`/`v4` Slow Release Decay (`1040..2399`) |
+| Mood | Versions / Bit | Nyquist-Safe Harmonics (`< 8 kHz`) | `v3`/`v4` Slow Release Decay (`1040..2399`) | `--slow` Drum Kit (kick tail Hz · snare noise share · hat decay samples) |
 |---|---|---|---|---|
-| `bright` | `v1`,`v3` / `0` | `(300, 450, 250, 400)` Hz · no kick | `0.12 * sin(2w)` | `exp(-5.0 u) * (1 - u)` (kalimba pluck) |
-| `lofi` | `v1`,`v3` / `1` | `(250, 200, 300, 450)` Hz · no kick | `0.12 * sin(2w)` | `exp(-3.0 u) * (1 - u)` (warm Rhodes ring) |
-| `8bit` | `v2`,`v4` / `0` | `(300, 350, 400, 450)` Hz · `100 Hz` beats 1&3 | `0.10 * sin(3w) + 0.05 * sin(5w)` | `exp(-8.0 u) * (1 - u)` (NES staccato gate) |
-| `synth` | `v2`,`v4` / `1` | `(200, 250, 300, 350)` Hz · `100 Hz` beat 1 | `0.10 * sin(2w)` | `exp(-1.5 u) * (1 - u)` (lush synth pad) |
+| `bright` | `v1`,`v3` / `0` | `0.12 * sin(2w)` | `exp(-5.0 u) * (1 - u)` (kalimba pluck) | `45` · `0.7` · `35` (clean pop) |
+| `lofi` | `v1`,`v3` / `1` | `0.12 * sin(2w)` | `exp(-3.0 u) * (1 - u)` (warm Rhodes ring) | `40` · `0.5` · `60` (dusty, soft snare, long hat) |
+| `8bit` | `v2`,`v4` / `0` | `0.10 * sin(3w) + 0.05 * sin(5w)` | `exp(-8.0 u) * (1 - u)` (NES staccato gate) | `60` · `0.9` · `18` (NES noise channel, clicky hat) |
+| `synth` | `v2`,`v4` / `1` | `0.10 * sin(2w)` | `exp(-1.5 u) * (1 - u)` (lush synth pad) | `35` · `0.6` · `50` (deep 808) |
 
-### File-Unique Musical DNA (`v3`/`v4` `--slow`, Seeded by `orig_crc32`)
-- **4 Two-Note Orthogonal Chord Progressions (`prog = orig_crc32 & 3`, `< 500 Hz` `50 Hz` grid, `2200` amp each):**
+**Accompaniment (v1.7, all tempos):** every body note carries its bar's two-note Musical DNA chord pad (`2200` amp per tone). The 32 header notes play over the first chord of the progression (intro pad). Files written by v1.2–v1.6 instead carry a single `3800`-amp bass note per bar (`bright (300, 450, 250, 400)`, `lofi (250, 200, 300, 450)`, `8bit (300, 350, 400, 450)`, `synth (200, 250, 300, 350)` Hz) and, for `8bit`/`synth` `--musical`/`--fast`, a `100 Hz` kick. The decoder never reads the accompaniment, so all of those files still decode bit-exact.
+
+**Phrasing gain (v1.7):** note `i` of `count` with `cl` notes per bar is scaled by `g = (1.0 if i % cl == 0 else 0.85) * (1 - 0.5 * max(0, i + cl + 1 - count) / cl)`, rounded to 3 decimals: bar downbeats at full level, other notes at `0.85×`, final bar fading to `0.5×`. Goertzel's argmax and the Parseval ratios are invariant to a constant per-note gain.
+
+### File-Unique Musical DNA (Seeded by `orig_crc32`; progressions at every tempo, grooves and shifts in `--slow`)
+- **4 Two-Note Orthogonal Chord Progressions (`prog = orig_crc32 & 3`, `< 500 Hz` `50 Hz` grid, `2200` amp each; shifts apply to `--slow` only):**
   - `p1` Pop: `(200+300, 300+450, 250+400, 200+350) Hz`, shifts `(0, 3, 4, 2)`
   - `p2` Emotional: `(250+400, 200+350, 200+300, 300+450) Hz`, shifts `(4, 2, 0, 3)`
   - `p3` Lo-Fi Jazz: `(250+350, 300+450, 200+300, 250+400) Hz`, shifts `(1, 3, 0, 4)`
@@ -69,9 +73,9 @@ All 16 melody bins in every mood are exact integer multiples of `25 Hz` (complet
 - **4 Eight-Step Attack-Window Drum Grooves (`groove = (orig_crc32 >> 2) & 3`):**
   - `b1` Boom-Bap: `K.HS.KHS` · `b2` Four-on-the-Floor: `K.H.KSH.` · `b3` Breakbeat: `K.HS..KS` · `b4` Chill Half-Time: `K..HS..H`
 - **Attack-Window Percussion (`0..399`, strictly outside Goertzel core `400..1039`):**
-  - `K` (808 Kick, `0..399`): Pitch-swept chirp `150 Hz -> 45 Hz` (`amp = 9000`), fading smoothly to `0` at sample `399`.
-  - `S` (Snare, `0..319`): Deterministic LCG noise burst + `200 Hz` body snap (`amp = 5500`).
-  - `H` (Closed Hi-Hat, `0..159`): High-passed LCG metallic tick (`ns[i] - ns[i-1]`, `amp = 3200`).
+  - `K` (Kick, `0..399`): Pitch-swept chirp from `kick tail + 105 Hz` down to the mood's kick tail (`45`/`40`/`60`/`35` Hz, `amp = 9000`), fading smoothly to `0` at sample `399`.
+  - `S` (Snare, `0..319`): Deterministic LCG noise burst mixed with a `200 Hz` body snap by the mood's noise share (`amp = 5500`).
+  - `H` (Closed Hi-Hat, `0..159`): High-passed LCG metallic tick (`ns[i] - ns[i-1]`, `amp = 3200`) with the mood's decay constant.
   - Verified exact `0` sample difference across `400..2399` and peak combined PCM `<= 20,844 / 32,767`.
 
 ### Frame Geometry
@@ -107,12 +111,15 @@ By Parseval's theorem, real single-bin Goertzel energy is bounded above by `0.5 
 ## 4. CLI Output, Aliases, Exit Codes & Error Taxonomy
 
 - **Subcommands & Aliases:** `encode` (`e`), `decode` (`d`), `verify` (`v`), `inspect` (`i`), `play` (`p`), `demo [num|name]`.
-- **Smart `-o` default on `encode`:** `-o` is optional; `-t` / `-` defaults to `postcard.wav`, file paths default to `<stem>.wav`.
+- **Smart `-o` default on `encode`:** `-o` is optional; `-t` / `-` defaults to `postcard.wav`, file paths default to `<stem>.wav`, and a `.wav` input defaults to `<stem>.bytesong.wav` so it is never overwritten.
+- **`play` karaoke row:** open songs are decoded once and the `TEXT` row shows the first `len(text) * (note + 1) // body_notes` characters (last 64 visible); non-printable characters are shown as spaces. Locked songs are only inspected and show `[locked]`.
+- **`play` audio:** `afplay`, `pw-play`, `aplay -q`, `ffplay -nodisp -autoexit`, then (Windows only) a child `python -c` running `winsound.PlaySound(path, SND_FILENAME)`; the child is terminated like any other player.
 
 | Exit code | Meaning | Format |
 |---|---|---|
 | `0` | Success | 78-col 24-bit ANSI mood card on UTF-8 TTY; zero-ANSI `<= 80`-col Swiss rows when piped or with `NO_COLOR=1` (or raw UTF-8 text on `decode` without `-o`). |
-| `1` | Typed codec error | `bytesong: error: <category>: <message>` on `stderr`, zero Python tracebacks, zero partial output files. |
+| `1` | Typed codec error, or the reader closed `stdout` early | `bytesong: error: <category>: <message>` on `stderr`, zero Python tracebacks, zero partial output files. A closed pipe (`d song.wav \| head`) exits silently. |
 | `2` | CLI argument usage error | Standard `argparse` message on `stderr` (including no-args invocation). |
+| `130` | Interrupted (Ctrl+C) | No traceback, no partial output file. |
 
 Error categories: `io`, `limit`, `format`, `truncated`, `corrupt`, `mismatch`, `locked`.

@@ -184,12 +184,13 @@ def write_wav_pcm(path: Path, pcm_bytes: bytes) -> None:
 
 def read_wav_pcm(path: Path) -> array:
     """Validate WAV parameters before allocating PCM memory and return int16 samples."""
+    # stdlib wave raises a bare RuntimeError when a chunk size points past the end of the file.
     try:
         with wave.open(str(path), "rb") as wav:
             ch, w, rate, nf, comp, _ = wav.getparams()
             _check((ch, w, rate, comp) == (1, 2, SAMPLE_RATE, "NONE") and nf <= MAX_WAV_FRAMES, "format", "invalid WAV")
             raw = wav.readframes(nf)
-    except (wave.Error, EOFError) as exc: raise CodecError("format", f"invalid WAV file: {exc}") from exc
+    except (wave.Error, EOFError, RuntimeError) as exc: raise CodecError("format", f"invalid WAV file: {exc}") from exc
     except OSError as exc: raise CodecError("io", f"could not read {path}: {exc}") from exc
     _check(len(raw) % 2 == 0 and (len(raw) // 2) >= nf, "truncated", "WAV PCM ended early")
     return _le16(array("h", raw))

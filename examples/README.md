@@ -3,6 +3,7 @@
 Every `.wav` file here was generated directly by `bytesong.py` (16 kHz, 16-bit mono PCM, zero RIFF metadata tricks, zero LSB steganography). Listen to any track right away with the built-in interactive jukebox (`python3 bytesong.py demo`) or jump directly to one by number or name, then inspect, verify, or decode it back to exact bytes.
 
 ## Curated `--slow` Listening Gallery (`150 ms/note`, `v3`/`v4` — 4 Moods × 4 Progressions × 4 Drum Grooves)
+Regenerated with v1.7 from each track's own decoded message (`python3 bytesong.py e -t "<message>" --mood <mood> -o examples/<name>.wav`), so the CRC32 Musical DNA and durations are unchanged. They now include the intro pad under the header, bar-downbeat accents, the final-bar fade, and each mood's drum kit, and `play`/`demo` types out each message in the karaoke `TEXT` row.
 
 | File | Source | Mood | Musical DNA (`orig_crc32`) | Duration | Quick play / decode |
 |---|---|---|---|---|---|
@@ -12,6 +13,7 @@ Every `.wav` file here was generated directly by `bytesong.py` (16 kHz, 16-bit m
 | [`midnight_synthwave.wav`](midnight_synthwave.wav) | Inline `-t` (`38 B`) | `synth` | Dark Synth `i–VII–VI–V` (`p4`) · Four-on-the-Floor (`K.H.KSH.`) | `12.10 s` | `python3 bytesong.py demo midnight` |
 
 ## Classic `--musical` & `--fast` Showcase (`v1`/`v2` Backward-Compatibility Proof)
+Recorded with earlier releases and kept unchanged on purpose: `hello_*.wav` and `secret_lofi.wav` with v1.3 (single bass note), `arcade_8bit.wav` and `dream_synth.wav` with v1.5 (bass + `100 Hz` kick). New `--musical`/`--fast` encodes use the DNA chord pads instead, and today's decoder still reads these older files bit-exact.
 
 | File | Source | Mode | Mood | Lock | Duration | Quick play / verify / decode |
 |---|---|---|---|---|---|---|
