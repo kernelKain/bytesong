@@ -29,4 +29,6 @@ class TestSprintBudget(unittest.TestCase):
         self.assertEqual(extra, 0, f"found {extra} width-penalty lines (>120 chars)")
 
     def test_python310_syntax_compatibility(self) -> None:
-        ast.parse(helpers.SOURCE_PATH.read_text(encoding="utf-8"), feature_version=(3, 10))
+        files = [helpers.SOURCE_PATH, *sorted((helpers.ROOT / "tests").glob("*.py"))]
+        for path in files:
+            ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 10))

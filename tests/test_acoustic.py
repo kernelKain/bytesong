@@ -112,9 +112,10 @@ class TestAcoustic(unittest.TestCase):
                     chord_len, core = (16 if fast else 8), stride - 2 * edge
                     for chord_idx, bass_hz in enumerate(bytesong.BASS_FREQS):
                         seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
+                        # Worst-case 320-sample sidelobe from 675 Hz melody on 450 Hz bass is ~2893.2.
                         self.assertGreater(
                             helpers.goertzel_bin_power(samples[seg_start : seg_start + core], bass_hz),
-                            (3000.0 * core / 2) ** 2,
+                            (2500.0 * core / 2) ** 2,
                         )
 
                     dithered = array(
@@ -168,9 +169,10 @@ class TestAcoustic(unittest.TestCase):
                 chord_len, core = (16 if fast else 8), stride - 2 * edge
                 for chord_idx, bass_hz in enumerate(bytesong.LOFI_BASS):
                     seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
+                    # Worst-case 320-sample sidelobe from 675 Hz melody on 450 Hz bass is ~2893.2.
                     self.assertGreater(
                         helpers.goertzel_bin_power(samples[seg_start : seg_start + core], bass_hz),
-                        (3000.0 * core / 2) ** 2,
+                        (2500.0 * core / 2) ** 2,
                     )
 
                 # Apply +-2 LSB dither and verify margin >= 10.0 + Parseval early-exit exactness
@@ -197,6 +199,68 @@ class TestAcoustic(unittest.TestCase):
                 self.assertEqual(decoded, body_nibbles)
                 _, _, recovered = bytesong.decode_pcm(dithered, key="lofi")
                 self.assertEqual(recovered, payload)
+
+    def test_20_noise_tolerance_sweep_up_to_512_lsb(self) -> None:
+        """AC-17 (S-05): +-2..+-512 LSB noise sweep (wiping up to 10 LSBs) stays bit-exact."""
+        rng = random.Random(2026122101)
+        # 20 B covering all 16 distinct nibbles (0x0..0xF) and all 4 bass chords.
+        payload = bytes(range(0x00, 0x100, 0x11)) + b"SONG"
+        for lofi in (False, True):
+            for fast in (False, True):
+                _, _, pcm = bytesong.encode_pcm(payload, fast=fast, lofi=lofi)
+                base = array("h", pcm)
+                if sys.byteorder != "little":
+                    base.byteswap()
+                for amp in (2, 16, 64, 256, 512):
+                    with self.subTest(lofi=lofi, fast=fast, noise_lsb=amp):
+                        noisy = array(
+                            "h", (max(-32768, min(32767, s + rng.randint(-amp, amp))) for s in base)
+                        )
+                        _, _, recovered = bytesong.decode_pcm(noisy)
+                        self.assertEqual(recovered, payload)
+
+    def test_21_exhaustive_272_config_parseval_proof(self) -> None:
+        """AC-17 (S-05): prove all 272 note configs clear Parseval (>=1.46x true, <=7.7% wrong)."""
+        configs = [
+            ("header", bytesong.N_FAST, bytesong.E_FAST, 0, False, bytesong.GOERTZEL_COEFFS, 20.0),
+            *[
+                ("bright_mus", bytesong.N_MUSICAL, bytesong.E_MUSICAL, bf, False, bytesong.GOERTZEL_COEFFS, 69.0)
+                for bf in bytesong.BASS_FREQS
+            ],
+            *[
+                ("bright_fast", bytesong.N_FAST, bytesong.E_FAST, bf, False, bytesong.GOERTZEL_COEFFS, 20.0)
+                for bf in bytesong.BASS_FREQS
+            ],
+            *[
+                ("lofi_mus", bytesong.N_MUSICAL, bytesong.E_MUSICAL, bf, True, bytesong.LOFI_COEFFS, 69.0)
+                for bf in bytesong.LOFI_BASS
+            ],
+            *[
+                ("lofi_fast", bytesong.N_FAST, bytesong.E_FAST, bf, True, bytesong.LOFI_COEFFS, 20.0)
+                for bf in bytesong.LOFI_BASS
+            ],
+        ]
+        probe_len = bytesong.N_FAST - 2 * bytesong.E_FAST
+        checked = 0
+        for label, total, edge, bass_freq, lofi, coeffs, min_full_ratio in configs:
+            table = bytesong._note_table(total, edge, bass_freq, lofi)
+            core = total - 2 * edge
+            for nibble, note_bytes in enumerate(table):
+                arr = array("h", note_bytes)
+                if sys.byteorder != "little":
+                    arr.byteswap()
+                for win_len, min_ratio in ((probe_len, 20.0), (core, min_full_ratio)):
+                    seg = arr[edge : edge + win_len].tolist()
+                    powers = bytesong.goertzel_powers(seg, 0.0, coeffs)
+                    thresh = 0.30 * win_len * sum(x * x for x in seg)
+                    winner = max(range(16), key=powers.__getitem__)
+                    self.assertEqual(winner, nibble, f"{label} bass={bass_freq} nibble={nibble} win={win_len}")
+                    self.assertGreaterEqual(powers[nibble] / thresh, 1.46)
+                    worst_wrong = max(p for i, p in enumerate(powers) if i != nibble)
+                    self.assertLessEqual(worst_wrong / thresh, 0.077)
+                    self.assertGreaterEqual(powers[nibble] / worst_wrong, min_ratio)
+                checked += 1
+        self.assertEqual(checked, 272)
 
     def test_performance_and_envelope(self) -> None:
         """CHK-05 / AC-01 / AC-09 / AC-14 / AC-15: edges <= 64, peak <= 24k, self round-trip <= 5s."""

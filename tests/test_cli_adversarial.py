@@ -2,10 +2,12 @@
 
 from array import array
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import wave
 
 import bytesong
@@ -221,3 +223,146 @@ class TestCLIAdversarial(unittest.TestCase):
             code, _, stderr = helpers.run_cli("encode", str(bin_in), "-t", "hi", "-o", str(card))
             self.assertEqual(code, 1)
             self.assertIn("bytesong: error: format:", stderr)
+
+    def test_22_stdin_pipe_encode_and_oversized_limit(self) -> None:
+        """AC-18 (S-06): `encode -` reads binary/empty stdin, shows <stdin>, rejects >64 KB."""
+        payload = b"UNIX pipe into pentatonic notes!\n" + bytes(range(256))
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "pipe.wav"
+            rec = Path(tmp) / "pipe.out"
+            proc = subprocess.run(
+                [sys.executable, str(helpers.SOURCE_PATH), "encode", "-", "-o", str(wav)],
+                input=payload,
+                capture_output=True,
+            )
+            self.assertEqual((proc.returncode, proc.stderr), (0, b""))
+            stdout = proc.stdout.decode("utf-8")
+            self.assertIn(f"<stdin> ({len(payload)} B)", stdout)
+            helpers.assert_80_cols(self, stdout)
+
+            code, _, stderr = helpers.run_cli("decode", str(wav), "-o", str(rec))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertEqual(rec.read_bytes(), payload)
+
+            # Empty 0 B stdin
+            empty_wav, empty_out = Path(tmp) / "empty_in.wav", Path(tmp) / "empty_out.bin"
+            proc_empty = subprocess.run(
+                [sys.executable, str(helpers.SOURCE_PATH), "encode", "-", "-o", str(empty_wav)],
+                input=b"",
+                capture_output=True,
+            )
+            self.assertEqual((proc_empty.returncode, proc_empty.stderr), (0, b""))
+            self.assertIn("<stdin> (0 B)", proc_empty.stdout.decode("utf-8"))
+            self.assertEqual(helpers.run_cli("decode", str(empty_wav), "-o", str(empty_out))[0], 0)
+            self.assertEqual(empty_out.read_bytes(), b"")
+
+            # Oversized 65,537 B stdin -> error: limit, no .wav written
+            big_wav = Path(tmp) / "big_stdin.wav"
+            proc_big = subprocess.run(
+                [sys.executable, str(helpers.SOURCE_PATH), "encode", "-", "-o", str(big_wav)],
+                input=b"Z" * (bytesong.MAX_INPUT_BYTES + 1),
+                capture_output=True,
+            )
+            self.assertEqual(proc_big.returncode, 1)
+            self.assertIn(b"bytesong: error: limit:", proc_big.stderr)
+            self.assertNotIn(b"Traceback", proc_big.stderr)
+            self.assertFalse(big_wav.exists())
+
+            # Mutual exclusion with -t
+            code, _, stderr = helpers.run_cli("encode", "-", "-t", "both", "-o", str(big_wav))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+
+    def test_23_silent_passphrase_prompt_getpass(self) -> None:
+        """AC-18 (S-06): `--key -` uses getpass on encode/verify/decode and rejects empty key."""
+        with tempfile.TemporaryDirectory() as tmp:
+            src, wav = Path(tmp) / "msg.txt", Path(tmp) / "locked.wav"
+            src.write_text("silent rooftop rendezvous", encoding="utf-8")
+
+            with mock.patch("getpass.getpass", return_value="rooftop-pw") as m_getpass:
+                code, enc_out, stderr = helpers.run_cli(
+                    "encode", str(src), "--mood", "lofi", "--key", "-", "-o", str(wav)
+                )
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertIn("lofi, locked", enc_out)
+                self.assertEqual(m_getpass.call_count, 1)
+
+                code, ver_out, stderr = helpers.run_cli("verify", str(src), str(wav), "--key", "-")
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertIn("STATUS     OK (verified)", ver_out)
+
+                code, dec_out, stderr = helpers.run_cli("decode", str(wav), "--key", "-")
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertEqual(dec_out, "silent rooftop rendezvous\n")
+                self.assertEqual(m_getpass.call_count, 3)
+
+            # Empty passphrase via prompt or direct flag rejected with error: locked
+            empty_wav = Path(tmp) / "empty_pw.wav"
+            with mock.patch("getpass.getpass", return_value=""):
+                code, _, stderr = helpers.run_cli("encode", "-t", "hi", "--key", "-", "-o", str(empty_wav))
+                self.assertEqual(code, 1)
+                self.assertIn("bytesong: error: locked:", stderr)
+                self.assertFalse(empty_wav.exists())
+
+            code, _, stderr = helpers.run_cli("encode", "-t", "hi", "--key", "", "-o", str(empty_wav))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: locked:", stderr)
+            self.assertFalse(empty_wav.exists())
+
+            # EOFError from non-interactive prompt -> clean error: io, zero traceback
+            with mock.patch("getpass.getpass", side_effect=EOFError("no tty")):
+                code, _, stderr = helpers.run_cli("encode", "-t", "hi", "--key", "-", "-o", str(empty_wav))
+                self.assertEqual(code, 1)
+                self.assertIn("bytesong: error: io:", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertFalse(empty_wav.exists())
+
+    def test_24_real_subprocess_exit_codes_and_committed_examples(self) -> None:
+        """AC-17 (S-05): real OS subprocess exit 0/1/2 and committed examples/*.wav verification."""
+        # Exit 0 (--help), exit 2 (argparse usage error), exit 1 (CodecError io)
+        p_help = subprocess.run(
+            [sys.executable, str(helpers.SOURCE_PATH), "--help"], capture_output=True, text=True
+        )
+        self.assertEqual(p_help.returncode, 0)
+        self.assertIn("encode", p_help.stdout)
+
+        p_usage = subprocess.run(
+            [sys.executable, str(helpers.SOURCE_PATH), "not-a-subcommand"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(p_usage.returncode, 2)
+
+        p_err = subprocess.run(
+            [sys.executable, str(helpers.SOURCE_PATH), "decode", "/nonexistent/bytesong_missing.wav"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(p_err.returncode, 1)
+        self.assertIn("bytesong: error: io:", p_err.stderr)
+        self.assertNotIn("Traceback", p_err.stderr)
+
+        # Verify committed examples/*.wav
+        ex_dir = helpers.ROOT / "examples"
+        hello_txt = ex_dir / "hello.txt"
+        for wav_name in ("hello_musical.wav", "hello_fast.wav"):
+            with self.subTest(example=wav_name):
+                code, stdout, stderr = helpers.run_cli("verify", str(hello_txt), str(ex_dir / wav_name))
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertIn("STATUS     OK (verified)", stdout)
+                helpers.assert_80_cols(self, stdout)
+
+        secret_wav = ex_dir / "secret_lofi.wav"
+        code, stdout, stderr = helpers.run_cli("inspect", str(secret_wav))
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn("lofi, locked", stdout)
+        self.assertIn("MARGIN     ", stdout)
+        helpers.assert_80_cols(self, stdout)
+
+        code, _, stderr = helpers.run_cli("decode", str(secret_wav))
+        self.assertEqual(code, 1)
+        self.assertIn("bytesong: error: locked:", stderr)
+
+        code, stdout, stderr = helpers.run_cli("decode", str(secret_wav), "--key", "rooftop")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(stdout, "Meet at the rooftop at 9pm!\n")
