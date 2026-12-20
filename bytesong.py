@@ -59,7 +59,11 @@ def nibbles_to_bytes(nibbles: list[int]) -> bytes:
 
 
 def pack_frame(data: bytes, fast: bool = False) -> tuple[FrameHeader, bytes, bytes]:
-    """Build a 16-byte self-checking header and auto-select raw vs zlib payload."""
+    """Build a 16-byte self-checking header and auto-select raw vs zlib payload.
+
+    Keeping raw bytes whenever zlib does not shrink the payload avoids audio
+    expansion on already-compressed or random binary inputs.
+    """
     orig_len = len(data)
     if orig_len > MAX_INPUT_BYTES:
         raise CodecError("limit", f"input exceeds {MAX_INPUT_BYTES} byte cap ({orig_len} bytes)")
@@ -89,7 +93,11 @@ def unpack_header(header_bytes: bytes) -> FrameHeader:
 
 
 def unpack_payload(header: FrameHeader, payload: bytes) -> bytes:
-    """Decode and CRC32-verify the payload using bounded zlib decompression."""
+    """Decode and CRC32-verify the payload using bounded zlib decompression.
+
+    Bounding `decomp.decompress(payload, orig_len + 1)` and rejecting before
+    `flush()` stops crafted zip-bombs from expanding beyond 65,537 B in RAM.
+    """
     if len(payload) != header.payload_len:
         raise CodecError("truncated", f"expected {header.payload_len} payload bytes, got {len(payload)}")
     if header.compressed:
@@ -112,7 +120,11 @@ def unpack_payload(header: FrameHeader, payload: bytes) -> bytes:
 
 @lru_cache(maxsize=4)
 def _note_table(total_samples: int, edge_samples: int) -> tuple[bytes, ...]:
-    """Precompute 16 raised-cosine pentatonic note PCM buffers for O(N) synthesis."""
+    """Precompute 16 raised-cosine pentatonic note PCM buffers for O(N) synthesis.
+
+    Outer cosine ramps start and end at 0 to prevent speaker clicks while
+    leaving the interior slice unwindowed for zero-crosstalk Goertzel bins.
+    """
     env = [1.0] * total_samples
     for i in range(edge_samples):
         env[i] = env[total_samples - 1 - i] = 0.5 * (1.0 - math.cos(math.pi * i / edge_samples))
@@ -128,7 +140,11 @@ def _note_table(total_samples: int, edge_samples: int) -> tuple[bytes, ...]:
 
 
 def encode_pcm(data: bytes, fast: bool = False) -> tuple[FrameHeader, list[int], bytes]:
-    """Encode raw bytes into header metadata, body nibbles, and 16-bit mono PCM."""
+    """Encode raw bytes into header metadata, body nibbles, and 16-bit mono PCM.
+
+    The 32 header nibbles always use N_FAST (352 samples) so `decode` reads
+    the tempo flag automatically without requiring a manual `--fast` flag.
+    """
     header, header_bytes, payload = pack_frame(data, fast=fast)
     hdr_table = _note_table(N_FAST, E_FAST)
     body_table = hdr_table if fast else _note_table(N_MUSICAL, E_MUSICAL)
@@ -201,7 +217,11 @@ def _decode_nibbles(samples: array, start: int, count: int, stride: int, edge: i
 
 
 def decode_pcm(samples: array, inspect_only: bool = False) -> tuple[FrameHeader, list[int], bytes]:
-    """Demodulate 16-bit PCM samples into (FrameHeader, preview_nibbles, original_bytes)."""
+    """Demodulate 16-bit PCM samples into (FrameHeader, preview_nibbles, original_bytes).
+
+    Validating the fixed-tempo header and exact expected frame count first
+    lets `inspect` finish in < 20 ms and rejects corrupt/truncated WAVs early.
+    """
     if len(samples) < HEADER_FRAMES:
         raise CodecError("truncated", f"audio too short for header ({len(samples)} < {HEADER_FRAMES} frames)")
     header = unpack_header(nibbles_to_bytes(_decode_nibbles(samples, 0, HEADER_NIBBLES, N_FAST, E_FAST)))

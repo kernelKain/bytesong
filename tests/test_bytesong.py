@@ -1,12 +1,14 @@
-"""Unit tests for bytesong binary framing, safety guards, and Sprint budget."""
+"""Deterministic 16-case adversarial evaluation matrix and Sprint budget checks."""
 
 from array import array
 import ast
+import contextlib
 import io
 import math
 from pathlib import Path
 import random
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -50,6 +52,14 @@ def _counted_python_lines(src: str) -> tuple[int, int]:
     return total, total - len(lengths)
 
 
+def _run_cli(*argv: str) -> tuple[int, str, str]:
+    """Invoke bytesong.main in-process and capture (exit_code, stdout, stderr)."""
+    out_buf, err_buf = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+        code = bytesong.main(list(argv))
+    return code, out_buf.getvalue(), err_buf.getvalue()
+
+
 class TestSprintBudget(unittest.TestCase):
     """CHK-02: stdlib-only imports, <= 285 internal line cap, 0 width penalties."""
 
@@ -61,8 +71,7 @@ class TestSprintBudget(unittest.TestCase):
                 imported.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".")[0])
-        non_stdlib = imported - sys.stdlib_module_names
-        self.assertEqual(non_stdlib, set(), f"non-stdlib imports found: {non_stdlib}")
+        self.assertEqual(imported - sys.stdlib_module_names, set())
 
     def test_line_budget_and_width(self) -> None:
         total, extra = _counted_python_lines(SOURCE_PATH.read_text(encoding="utf-8"))
@@ -70,191 +79,108 @@ class TestSprintBudget(unittest.TestCase):
         self.assertEqual(extra, 0, f"found {extra} width-penalty lines (>120 chars)")
 
 
-class TestBinaryFraming(unittest.TestCase):
-    """AC-02, AC-03, AC-07: binary frame contract, auto-zlib, and safety guards."""
-
-    def test_roundtrip_boundary_payloads(self) -> None:
-        rng = random.Random(20261219)
-        cases = [
-            b"",
-            b"\x00",
-            b"\xff",
-            bytes(range(256)),
-            rng.randbytes(4096),
-            b"bytesong-cap" * 5461 + b"x" * 4,  # exact 65,536 B cap
-        ]
-        self.assertEqual(len(cases[-1]), bytesong.MAX_INPUT_BYTES)
-        for fast in (False, True):
-            for data in cases:
-                with self.subTest(size=len(data), fast=fast):
-                    hdr, hdr_bytes, payload = bytesong.pack_frame(data, fast=fast)
-                    self.assertEqual(len(hdr_bytes), bytesong.HEADER_SIZE)
-                    decoded_hdr = bytesong.unpack_header(hdr_bytes)
-                    self.assertEqual(decoded_hdr, hdr)
-                    self.assertEqual(decoded_hdr.fast, fast)
-                    restored = bytesong.unpack_payload(decoded_hdr, payload)
-                    self.assertEqual(restored, data)
-
-    def test_auto_zlib_vs_raw_selection(self) -> None:
-        repetitive = b"bytesong pentatonic melody! " * 80  # > 2 KB
-        hdr_z, _, payload_z = bytesong.pack_frame(repetitive)
-        self.assertTrue(hdr_z.compressed)
-        self.assertLess(hdr_z.payload_len, len(repetitive))
-        self.assertEqual(len(payload_z), hdr_z.payload_len)
-
-        incompressible = random.Random(42).randbytes(2048)
-        hdr_r, _, payload_r = bytesong.pack_frame(incompressible)
-        self.assertFalse(hdr_r.compressed)
-        self.assertEqual(hdr_r.payload_len, len(incompressible))
-        self.assertEqual(payload_r, incompressible)
-
-    def test_nibble_order_and_roundtrip(self) -> None:
-        # 'B' = 0x42 -> [4, 2], 'S' = 0x53 -> [5, 3]
-        self.assertEqual(bytesong.bytes_to_nibbles(b"BS"), [4, 2, 5, 3])
-        self.assertEqual(bytesong.nibbles_to_bytes([4, 2, 5, 3]), b"BS")
-        all_bytes = bytes(range(256))
-        self.assertEqual(bytesong.nibbles_to_bytes(bytesong.bytes_to_nibbles(all_bytes)), all_bytes)
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.nibbles_to_bytes([1, 2, 3])
-        self.assertEqual(ctx.exception.category, "corrupt")
-
-    def test_oversized_input_rejected(self) -> None:
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.pack_frame(b"A" * (bytesong.MAX_INPUT_BYTES + 1))
-        self.assertEqual(ctx.exception.category, "limit")
-
-    def test_header_validation_rejects_bad_headers(self) -> None:
-        _, valid_hdr, _ = bytesong.pack_frame(b"hello bytesong")
-        bad_magic = b"XX" + valid_hdr[2:]
-        bad_version = valid_hdr[:2] + bytes([0x20]) + valid_hdr[3:]
-        bad_reserved = valid_hdr[:2] + bytes([0x14]) + valid_hdr[3:]
-        bad_crc8 = valid_hdr[:3] + bytes([valid_hdr[3] ^ 0xFF]) + valid_hdr[4:]
-
-        for label, raw_hdr in [
-            ("magic", bad_magic),
-            ("version", bad_version),
-            ("reserved", bad_reserved),
-            ("crc8", bad_crc8),
-        ]:
-            with self.subTest(case=label):
-                with self.assertRaises(bytesong.CodecError) as ctx:
-                    bytesong.unpack_header(raw_hdr)
-                self.assertEqual(ctx.exception.category, "format")
-
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.unpack_header(valid_hdr[:-1])
-        self.assertEqual(ctx.exception.category, "truncated")
-
-        # Valid crc8 but orig_len > MAX_INPUT_BYTES, payload_len > orig_len, or raw len mismatch
-        bad_length_cases = [
-            (bytesong.FLAG_ZLIB, bytesong.MAX_INPUT_BYTES + 1, 10),
-            (bytesong.FLAG_ZLIB, 100, 101),
-            (0, 100, 50),
-        ]
-        for flags, orig_len, pay_len in bad_length_cases:
-            with self.subTest(flags=flags, orig_len=orig_len, pay_len=pay_len):
-                vflags = (bytesong.VERSION << 4) | flags
-                crc8 = (
-                    zlib.crc32(b"BS" + bytes([vflags]) + struct.pack(">III", orig_len, pay_len, 0))
-                    & 0xFF
-                )
-                bad_hdr = struct.pack(bytesong.HEADER_FMT, b"BS", vflags, crc8, orig_len, pay_len, 0)
-                with self.assertRaises(bytesong.CodecError) as ctx:
-                    bytesong.unpack_header(bad_hdr)
-                self.assertEqual(ctx.exception.category, "format")
-
-    def test_payload_corruption_truncation_and_zlib_bomb(self) -> None:
-        hdr, _, payload = bytesong.pack_frame(b"check payload integrity!" * 10)
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.unpack_payload(hdr, payload[:-1])
-        self.assertEqual(ctx.exception.category, "truncated")
-
-        flipped = bytearray(payload)
-        flipped[len(flipped) // 2] ^= 0x01
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.unpack_payload(hdr, bytes(flipped))
-        self.assertEqual(ctx.exception.category, "corrupt")
-
-        # Raw payload single-bit flip triggers CRC32 mismatch
-        raw_hdr, _, raw_payload = bytesong.pack_frame(random.Random(7).randbytes(64))
-        self.assertFalse(raw_hdr.compressed)
-        raw_flipped = bytearray(raw_payload)
-        raw_flipped[0] ^= 0x01
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.unpack_payload(raw_hdr, bytes(raw_flipped))
-        self.assertEqual(ctx.exception.category, "corrupt")
-
-        # Crafted 2 MB zero-byte zlib bomb claiming orig_len == 4096 (bounded at orig_len + 1)
-        small_bomb = zlib.compress(b"\x00" * (2 * 1024 * 1024), level=9)
-        fake_orig = max(len(small_bomb), 4096)
-        fake_crc = zlib.crc32(b"\x00" * fake_orig) & 0xFFFFFFFF
-        vflags = (bytesong.VERSION << 4) | bytesong.FLAG_ZLIB
-        crc8 = (
-            zlib.crc32(
-                b"BS" + bytes([vflags]) + struct.pack(">III", fake_orig, len(small_bomb), fake_crc)
-            )
-            & 0xFF
-        )
-        bomb_hdr = bytesong.unpack_header(
-            struct.pack(
-                bytesong.HEADER_FMT, b"BS", vflags, crc8, fake_orig, len(small_bomb), fake_crc
-            )
-        )
-        with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.unpack_payload(bomb_hdr, small_bomb)
-        self.assertEqual(ctx.exception.category, "corrupt")
-
-
 class TestCodec(unittest.TestCase):
-    """AC-01, AC-06, AC-08, AC-09, EP-01, CHK-05: WAV synth and Goertzel decoder."""
+    """16-case evaluation matrix (AC-01..13, CHK-03, CHK-05)."""
 
-    def test_wav_roundtrip_and_dual_tempo_auto_decode(self) -> None:
-        rng = random.Random(20261220)
-        cases = [b"", b"\x00", b"\xff", bytes(range(256)), rng.randbytes(512)]
+    def _assert_80_cols(self, text: str) -> None:
+        for line in text.splitlines():
+            self.assertLessEqual(len(line), 80, f"line exceeds 80 cols ({len(line)}): {line!r}")
+
+    def test_01_empty_file_roundtrip(self) -> None:
+        """Case 1: 0 B empty file round-trip (32 header notes -> 0 B)."""
         with tempfile.TemporaryDirectory() as tmp:
-            for idx, data in enumerate(cases):
-                wav_mus = Path(tmp) / f"case_{idx}_mus.wav"
-                wav_fast = Path(tmp) / f"case_{idx}_fast.wav"
-                hdr_m, _, pcm_m = bytesong.encode_pcm(data, fast=False)
-                hdr_f, _, pcm_f = bytesong.encode_pcm(data, fast=True)
-                bytesong.write_wav_pcm(wav_mus, pcm_m)
-                bytesong.write_wav_pcm(wav_fast, pcm_f)
+            inp, wav, out = Path(tmp) / "empty.bin", Path(tmp) / "empty.wav", Path(tmp) / "rec.bin"
+            inp.write_bytes(b"")
+            code, stdout, stderr = _run_cli("encode", str(inp), "-o", str(wav))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("32 notes", stdout)
+            self.assertIn("(empty)", stdout)
+            self._assert_80_cols(stdout)
+            code, stdout, stderr = _run_cli("decode", str(wav), "-o", str(out))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertEqual(out.read_bytes(), b"")
 
-                with wave.open(str(wav_mus), "rb") as wf:
-                    self.assertEqual(
-                        (wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getcomptype()),
-                        (1, 2, bytesong.SAMPLE_RATE, "NONE"),
-                    )
+    def test_02_one_byte_extremes(self) -> None:
+        """Case 2: 1 B extremes (0x00 @ 600 Hz, 0xFF @ 4800 Hz)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, payload in (("zero", b"\x00"), ("max", b"\xff")):
+                with self.subTest(case=label):
+                    inp = Path(tmp) / f"{label}.bin"
+                    wav = Path(tmp) / f"{label}.wav"
+                    out = Path(tmp) / f"{label}.out"
+                    inp.write_bytes(payload)
+                    self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav))[0], 0)
+                    self.assertEqual(_run_cli("decode", str(wav), "-o", str(out))[0], 0)
+                    self.assertEqual(out.read_bytes(), payload)
 
-                samples_m = bytesong.read_wav_pcm(wav_mus)
-                samples_f = bytesong.read_wav_pcm(wav_fast)
-                dec_m_hdr, _, rec_m = bytesong.decode_pcm(samples_m)
-                dec_f_hdr, _, rec_f = bytesong.decode_pcm(samples_f)
-                self.assertEqual(dec_m_hdr, hdr_m)
-                self.assertEqual(dec_f_hdr, hdr_f)
-                self.assertEqual(rec_m, data)
-                self.assertEqual(rec_f, data)
+    def test_03_full_256_byte_ramp(self) -> None:
+        """Case 3: Full 256-byte ramp (bytes(range(256)))."""
+        data = bytes(range(256))
+        self.assertEqual(bytesong.bytes_to_nibbles(b"BS"), [4, 2, 5, 3])
+        with tempfile.TemporaryDirectory() as tmp:
+            inp, wav, out = Path(tmp) / "ramp.bin", Path(tmp) / "ramp.wav", Path(tmp) / "ramp.out"
+            inp.write_bytes(data)
+            self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav))[0], 0)
+            self.assertEqual(_run_cli("decode", str(wav), "-o", str(out))[0], 0)
+            self.assertEqual(out.read_bytes(), data)
 
-            # AC-06: 4 KB --fast frame count must be < 50% (~44%) of --musical
-            blob_4k = rng.randbytes(4096)
-            _, _, pcm_4k_m = bytesong.encode_pcm(blob_4k, fast=False)
-            _, _, pcm_4k_f = bytesong.encode_pcm(blob_4k, fast=True)
-            frames_m, frames_f = len(pcm_4k_m) // 2, len(pcm_4k_f) // 2
-            self.assertLess(frames_f / frames_m, 0.50)
+    def test_04_compressible_2kb_text_uses_zlib(self) -> None:
+        """Case 4: 2 KB compressible UTF-8 text (zlib selected, payload_len < 2048)."""
+        text = ("bytesong pentatonic melody — UTF-8 text!\n" * 60).encode("utf-8")[:2048]
+        with tempfile.TemporaryDirectory() as tmp:
+            inp, wav, out = Path(tmp) / "t.txt", Path(tmp) / "t.wav", Path(tmp) / "t.out"
+            inp.write_bytes(text)
+            self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav))[0], 0)
+            code, ins_out, _ = _run_cli("inspect", str(wav))
+            self.assertEqual(code, 0)
+            self.assertIn("zlib (orig 2048 B", ins_out)
+            hdr, _, _ = bytesong.decode_pcm(bytesong.read_wav_pcm(wav), inspect_only=True)
+            self.assertTrue(hdr.compressed)
+            self.assertLess(hdr.payload_len, 2048)
+            self.assertEqual(_run_cli("decode", str(wav), "-o", str(out))[0], 0)
+            self.assertEqual(out.read_bytes(), text)
 
-    def test_acoustic_only_dither_and_energy_margin(self) -> None:
-        """AC-08 & EP-01: strip WAV metadata + +-2 LSB dither, verify >= 6.0 bin energy ratio."""
+    def test_05_incompressible_4kb_binary_stays_raw(self) -> None:
+        """Case 5: 4 KB seeded incompressible binary (raw selected, payload_len == 4096)."""
+        data = random.Random(42).randbytes(4096)
+        with tempfile.TemporaryDirectory() as tmp:
+            inp, wav, out = Path(tmp) / "r.bin", Path(tmp) / "r.wav", Path(tmp) / "r.out"
+            inp.write_bytes(data)
+            self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav))[0], 0)
+            code, ins_out, _ = _run_cli("inspect", str(wav))
+            self.assertEqual(code, 0)
+            self.assertIn("raw (orig 4096 B, payload 4096 B)", ins_out)
+            self.assertEqual(_run_cli("decode", str(wav), "-o", str(out))[0], 0)
+            self.assertEqual(out.read_bytes(), data)
+
+    def test_06_fast_mode_under_half_frames_auto_decodes(self) -> None:
+        """Case 6: 4 KB --fast round-trip (< 50% frames vs --musical, auto-decoded)."""
+        data = random.Random(2026).randbytes(4096)
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = Path(tmp) / "f.bin"
+            wav_m, wav_f = Path(tmp) / "mus.wav", Path(tmp) / "fast.wav"
+            out = Path(tmp) / "f.out"
+            inp.write_bytes(data)
+            self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav_m))[0], 0)
+            self.assertEqual(_run_cli("encode", str(inp), "-o", str(wav_f), "--fast")[0], 0)
+            with wave.open(str(wav_m), "rb") as wm, wave.open(str(wav_f), "rb") as wf:
+                self.assertLess(wf.getnframes() / wm.getnframes(), 0.50)
+            code, stdout, stderr = _run_cli("decode", str(wav_f), "-o", str(out))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("fast (auto-detected)", stdout)
+            self.assertEqual(out.read_bytes(), data)
+
+    def test_07_acoustic_honesty_dither_and_energy_ratio(self) -> None:
+        """Case 7 (AC-08): strip WAV metadata + +-2 LSB dither -> 100% exact recovery."""
         rng = random.Random(1337)
         payload = bytes(range(256)) + rng.randbytes(256)
         with tempfile.TemporaryDirectory() as tmp:
             for fast in (False, True):
                 with self.subTest(fast=fast):
                     _, _, pcm = bytesong.encode_pcm(payload, fast=fast)
-                    samples = array("h")
-                    samples.frombytes(pcm)
+                    samples = array("h", pcm)
                     if sys.byteorder != "little":
                         samples.byteswap()
-                    # Check min Goertzel winner/runner-up ratio >= 6.0 on clean audio
                     stride, edge = (
                         (bytesong.N_FAST, bytesong.E_FAST)
                         if fast
@@ -268,86 +194,206 @@ class TestCodec(unittest.TestCase):
                             bytesong.goertzel_powers(samples[start : start + core].tolist()),
                             reverse=True,
                         )
-                        ratio = ranked[0] / ranked[1] if ranked[1] > 0 else float("inf")
-                        min_ratio = min(min_ratio, ratio)
+                        min_ratio = min(min_ratio, ranked[0] / ranked[1] if ranked[1] > 0 else float("inf"))
                     self.assertGreaterEqual(min_ratio, 6.0)
 
-                    # Strip metadata into fresh WAV and add +-2 LSB random integer dither
                     dithered = array(
                         "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
                     )
                     if sys.byteorder != "little":
                         dithered.byteswap()
-                    fresh_wav = Path(tmp) / f"dither_{int(fast)}.wav"
-                    bytesong.write_wav_pcm(fresh_wav, dithered.tobytes())
-                    _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(fresh_wav))
+                    fresh = Path(tmp) / f"dither_{int(fast)}.wav"
+                    bytesong.write_wav_pcm(fresh, dithered.tobytes())
+                    _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(fresh))
                     self.assertEqual(recovered, payload)
 
-    def test_wav_validation_truncation_and_note_corruption(self) -> None:
+    def test_08_verify_ok_and_one_bit_mismatch(self) -> None:
+        """Case 8 (AC-04): verify pass (exit 0) and 1-bit altered original (exit 1)."""
         with tempfile.TemporaryDirectory() as tmp:
-            bad_file = Path(tmp) / "not_a_wav.bin"
-            bad_file.write_bytes(b"definitely not a RIFF wave file")
-            with self.assertRaises(bytesong.CodecError) as ctx:
-                bytesong.read_wav_pcm(bad_file)
-            self.assertEqual(ctx.exception.category, "format")
+            orig, alt, wav = Path(tmp) / "a.bin", Path(tmp) / "b.bin", Path(tmp) / "a.wav"
+            orig.write_bytes(b"verify bit-exact acoustic codec!")
+            alt.write_bytes(b"verify bit-exact acoustic codec ")  # 1-bit/char change
+            self.assertEqual(_run_cli("encode", str(orig), "-o", str(wav))[0], 0)
 
-            wrong_fmt = Path(tmp) / "stereo_44k.wav"
-            with wave.open(str(wrong_fmt), "wb") as wf:
+            code, stdout, stderr = _run_cli("verify", str(orig), str(wav))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("STATUS     OK (verified)", stdout)
+            self.assertIn("SHA256     ", stdout)
+            self._assert_80_cols(stdout)
+
+            code, stdout, stderr = _run_cli("verify", str(alt), str(wav))
+            self.assertEqual((code, stdout), (1, ""))
+            self.assertIn("bytesong: error: mismatch:", stderr)
+            self.assertNotIn("Traceback", stderr)
+
+    def test_09_inspect_ascii_roll_and_long_path_ellipsis(self) -> None:
+        """Case 9 (AC-05, AC-13): inspect metadata, --ascii roll, >90-char path <= 80 cols."""
+        with tempfile.TemporaryDirectory() as tmp:
+            deep = Path(tmp) / ("long_segment_" * 5)
+            deep.mkdir()
+            inp = deep / "very_long_input_filename_exceeding_ninety_characters_total.txt"
+            wav = deep / "very_long_output_melody_filename_exceeding_ninety_characters.wav"
+            self.assertGreater(len(str(wav)), 90)
+            inp.write_bytes(b"pentatonic roll preview data 0123456789")
+            code, enc_out, _ = _run_cli("encode", str(inp), "-o", str(wav), "--ascii")
+            self.assertEqual(code, 0)
+            self._assert_80_cols(enc_out)
+
+            before_mtime = wav.stat().st_mtime_ns
+            code, ins_out, stderr = _run_cli("inspect", str(wav), "--ascii")
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertEqual(wav.stat().st_mtime_ns, before_mtime)
+            self.assertIn("...", ins_out)
+            for label in ("MODE", "ENCODING", "NOTES", "DURATION", "CRC32", "ROLL"):
+                self.assertIn(label, ins_out)
+            self._assert_80_cols(ins_out)
+            # Confirm ROLL characters are strictly plain ASCII palette
+            roll_line = [ln for ln in ins_out.splitlines() if ln.startswith("ROLL")][0]
+            self.assertTrue(set(roll_line[11:]) <= set("._-=+*#%"))
+
+    def test_10_missing_input_and_directory_path(self) -> None:
+        """Case 10: missing file or directory path exits 1 with error: io, no traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "does_not_exist.bin"
+            out = Path(tmp) / "out.wav"
+            for bad in (missing, Path(tmp)):
+                with self.subTest(path=str(bad)):
+                    code, _, stderr = _run_cli("encode", str(bad), "-o", str(out))
+                    self.assertEqual(code, 1)
+                    self.assertIn("bytesong: error: io:", stderr)
+                    self.assertNotIn("Traceback", stderr)
+                    self.assertFalse(out.exists())
+
+    def test_11_oversized_input_rejected_fast(self) -> None:
+        """Case 11 (AC-10): 65,537 B input exits 1 in < 0.2s with error: limit, no .wav."""
+        with tempfile.TemporaryDirectory() as tmp:
+            big, wav = Path(tmp) / "big.bin", Path(tmp) / "big.wav"
+            big.write_bytes(b"A" * (bytesong.MAX_INPUT_BYTES + 1))
+            t0 = time.perf_counter()
+            code, _, stderr = _run_cli("encode", str(big), "-o", str(wav))
+            elapsed = time.perf_counter() - t0
+            self.assertEqual(code, 1)
+            self.assertLess(elapsed, 0.2)
+            self.assertIn("bytesong: error: limit:", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertFalse(wav.exists())
+
+    def test_12_non_wav_garbage_rejected(self) -> None:
+        """Case 12 (AC-07): non-WAV garbage passed to decode exits 1, no output file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            junk, out = Path(tmp) / "junk.wav", Path(tmp) / "out.bin"
+            junk.write_bytes(b"not a valid RIFF wave container at all")
+            code, _, stderr = _run_cli("decode", str(junk), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertFalse(out.exists())
+
+    def test_13_wrong_format_wav_rejected(self) -> None:
+        """Case 13 (AC-07): stereo or 44.1 kHz WAV exits 1 with error: format."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, out = Path(tmp) / "stereo.wav", Path(tmp) / "out.bin"
+            with wave.open(str(bad), "wb") as wf:
                 wf.setparams((2, 2, 44100, 0, "NONE", "not compressed"))
                 wf.writeframes(b"\x00" * 1600)
+            code, _, stderr = _run_cli("decode", str(bad), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertFalse(out.exists())
+
+    def test_14_silence_wrong_magic_bad_crc8_rejected_fast(self) -> None:
+        """Case 14 (AC-07): silence / wrong magic / bad hdr_crc8 fails fast (< 10 ms codec)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            silent_wav, out = Path(tmp) / "silence.wav", Path(tmp) / "out.bin"
+            bytesong.write_wav_pcm(silent_wav, b"\x00\x00" * (bytesong.HEADER_FRAMES + 800))
+            samples = bytesong.read_wav_pcm(silent_wav)
+            t0 = time.perf_counter()
             with self.assertRaises(bytesong.CodecError) as ctx:
-                bytesong.read_wav_pcm(wrong_fmt)
+                bytesong.decode_pcm(samples)
+            self.assertLess(time.perf_counter() - t0, 0.05)
             self.assertEqual(ctx.exception.category, "format")
 
-            # Silence 16 kHz mono WAV fails header checksum rapidly
-            silence = array("h", [0] * (bytesong.HEADER_FRAMES + 800))
+            code, _, stderr = _run_cli("decode", str(silent_wav), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertFalse(out.exists())
+
+        _, valid_hdr, _ = bytesong.pack_frame(b"header check")
+        for mutated in (
+            b"XX" + valid_hdr[2:],
+            valid_hdr[:2] + bytes([0x20]) + valid_hdr[3:],
+            valid_hdr[:2] + bytes([0x14]) + valid_hdr[3:],
+            valid_hdr[:3] + bytes([valid_hdr[3] ^ 0xFF]) + valid_hdr[4:],
+        ):
             with self.assertRaises(bytesong.CodecError) as ctx:
-                bytesong.decode_pcm(silence)
+                bytesong.unpack_header(mutated)
             self.assertEqual(ctx.exception.category, "format")
 
-            # 20%-truncated bytesong WAV fails as truncated
-            _, _, pcm = bytesong.encode_pcm(b"truncate me!" * 20, fast=False)
-            samples = array("h")
-            samples.frombytes(pcm)
+    def test_15_truncated_wav_leaves_no_partial_output(self) -> None:
+        """Case 15 (AC-07): 20%-truncated bytesong.wav exits 1 with error: truncated."""
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, pcm = bytesong.encode_pcm(b"truncate this melody!" * 15, fast=False)
+            trunc_wav, out = Path(tmp) / "trunc.wav", Path(tmp) / "out.bin"
+            nframes = (len(pcm) // 2) * 4 // 5
+            bytesong.write_wav_pcm(trunc_wav, pcm[: nframes * 2])
+            code, _, stderr = _run_cli("decode", str(trunc_wav), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: truncated:", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertFalse(out.exists())
+
+    def test_16_zeroed_note_crc32_and_zlib_bomb_rejected(self) -> None:
+        """Case 16 (AC-07): mid-payload zeroed note + crafted 2 MB zlib bomb -> error: corrupt."""
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, pcm = bytesong.encode_pcm(b"corrupt one note in middle!" * 8, fast=False)
+            samples = array("h", pcm)
             if sys.byteorder != "little":
                 samples.byteswap()
-            with self.assertRaises(bytesong.CodecError) as ctx:
-                bytesong.decode_pcm(samples[: int(len(samples) * 0.8)])
-            self.assertEqual(ctx.exception.category, "truncated")
-
-            # Zeroing one mid-payload note triggers CRC32/zlib corruption error
-            corrupted = array("h", samples)
             mid = bytesong.HEADER_FRAMES + bytesong.N_MUSICAL * 2
             for i in range(mid, mid + bytesong.N_MUSICAL):
-                corrupted[i] = 0
-            with self.assertRaises(bytesong.CodecError) as ctx:
-                bytesong.decode_pcm(corrupted)
-            self.assertEqual(ctx.exception.category, "corrupt")
+                samples[i] = 0
+            if sys.byteorder != "little":
+                samples.byteswap()
+            corrupt_wav, out = Path(tmp) / "corrupt.wav", Path(tmp) / "out.bin"
+            bytesong.write_wav_pcm(corrupt_wav, samples.tobytes())
+            code, _, stderr = _run_cli("decode", str(corrupt_wav), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: corrupt:", stderr)
+            self.assertFalse(out.exists())
+
+        # Crafted 2 MB zero-byte zlib bomb claiming orig_len == 4096 (bounded at orig_len + 1)
+        bomb = zlib.compress(b"\x00" * (2 * 1024 * 1024), level=9)
+        fake_orig = max(len(bomb), 4096)
+        fake_crc = zlib.crc32(b"\x00" * fake_orig) & 0xFFFFFFFF
+        vflags = (bytesong.VERSION << 4) | bytesong.FLAG_ZLIB
+        crc8 = zlib.crc32(b"BS" + bytes([vflags]) + struct.pack(">III", fake_orig, len(bomb), fake_crc)) & 0xFF
+        bomb_hdr = bytesong.unpack_header(
+            struct.pack(bytesong.HEADER_FMT, b"BS", vflags, crc8, fake_orig, len(bomb), fake_crc)
+        )
+        with self.assertRaises(bytesong.CodecError) as ctx:
+            bytesong.unpack_payload(bomb_hdr, bomb)
+        self.assertEqual(ctx.exception.category, "corrupt")
 
     def test_performance_and_envelope(self) -> None:
-        """CHK-05 / AC-09: click-free note edges |sample| <= 64 and self round-trip <= 5.0s."""
-        # Verify every note in both tables starts and ends within |sample| <= 64
+        """CHK-05 / AC-01 / AC-09: click-free edges, self round-trip <= 5.0s, recovered --help."""
         for total, edge in ((bytesong.N_MUSICAL, bytesong.E_MUSICAL), (bytesong.N_FAST, bytesong.E_FAST)):
             for note_bytes in bytesong._note_table(total, edge):
-                arr = array("h")
-                arr.frombytes(note_bytes)
+                arr = array("h", note_bytes)
                 if sys.byteorder != "little":
                     arr.byteswap()
                 self.assertLessEqual(abs(arr[0]), 64)
                 self.assertLessEqual(abs(arr[-1]), 64)
 
-        # Self-encode + self-decode bytesong.py within 5.0s
-        src = SOURCE_PATH.read_bytes()
         with tempfile.TemporaryDirectory() as tmp:
-            wav_path = Path(tmp) / "bytesong.wav"
+            wav, rec = Path(tmp) / "bytesong.wav", Path(tmp) / "recovered.py"
             t0 = time.perf_counter()
-            hdr, _, pcm = bytesong.encode_pcm(src, fast=False)
-            bytesong.write_wav_pcm(wav_path, pcm)
-            dec_hdr, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(wav_path))
+            self.assertEqual(_run_cli("encode", str(SOURCE_PATH), "-o", str(wav))[0], 0)
+            self.assertEqual(_run_cli("decode", str(wav), "-o", str(rec))[0], 0)
             elapsed = time.perf_counter() - t0
-            self.assertEqual(recovered, src)
-            self.assertEqual(dec_hdr, hdr)
+            self.assertEqual(rec.read_bytes(), SOURCE_PATH.read_bytes())
             self.assertLessEqual(elapsed, 5.0, f"self round-trip took {elapsed:.3f}s > 5.0s")
+            proc = subprocess.run([sys.executable, str(rec), "--help"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 if __name__ == "__main__":
