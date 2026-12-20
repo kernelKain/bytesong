@@ -283,9 +283,15 @@ def _read_in(path: Path) -> bytes:
 def _play_wav(path: Path, no_audio: bool = False) -> None:
     """Render a live 20 FPS 16-bar Goertzel beat visualizer synced to OS audio playback."""
     hdr, _, _ = decode_pcm(samples := read_wav_pcm(path), inspect_only=True)
+    # V1 karaoke: an open song types out its own decoded message as it plays (control bytes become spaces, so
+    # binary payloads cannot drive the terminal). Locked songs are only inspected: their bytes are never decoded.
+    lyr = "".join(c if c.isprintable() else " " for c in decode_pcm(samples, hdr.locked)[2].decode("utf-8", "replace"))
     dur, (st, off, core, cl), (freqs, _, rgb, _) = len(samples) / SAMPLE_RATE, _geom(hdr), MOODS[hdr.mood]
     pr, gr, ansi, tty = PROGS[hdr.crc32 & 3], GROOVES[(hdr.crc32 >> 2) & 3], _use_ansi(), sys.stdout.isatty()
-    pls = (("afplay",), ("pw-play",), ("aplay", "-q"), ("ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"))
+    # macOS, PipeWire, ALSA, FFmpeg, then Windows: a child Python plays it with stdlib winsound, so Ctrl+C or the
+    # end of the visualizer stops Windows audio the same way (proc.terminate) as every other player.
+    pls = (("afplay",), ("pw-play",), ("aplay", "-q"), ("ffplay", "-nodisp", "-autoexit"), *[(sys.executable, "-c",
+           "import sys, winsound as w; w.PlaySound(sys.argv[1], w.SND_FILENAME)")] * (os.name == "nt"))
     cmd = next(([c, *f, str(path)] for c, *f in pls if tty and not no_audio and shutil.which(c)), None)
     try: proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if cmd else None
     except OSError: proc = None
@@ -311,8 +317,9 @@ def _play_wav(path: Path, no_audio: bool = False) -> None:
             s1, fill = f"{af[wi]:4d} Hz  #{idx:04d} [{aud}]", round((pct := min(1.0, t / dur) if dur else 1.0) * 28)
             title = f"{pre} {chord} {sep} {dna if hdr.slow else 'BEAT ' + (b1 if hit in 'KS' else b0)}"
             s3 = f"PROG  [{f1 * fill + f0 * (28 - fill)}]  {t:04.1f}s / {dur:04.1f}s  {int(pct * 100):3d}%"
-            print(("\x1b[5A" if drawn else "") + _box(title, rgb, [f"SPEC  {bars}  {s1:<33}",
-                  f"BEAT  {pads}   CHORD {chord:<9}  {gv:<26}", f"{s3:<72}"], ansi, 76), flush=True)
+            kar = "[locked]" if hdr.locked else lyr[: len(lyr) * (idx + 1) // max(1, 2 * hdr.payload_len) * bd][-64:]
+            print(("\x1b[6A" if drawn else "") + _box(title, rgb, [f"SPEC  {bars}  {s1:<33}",
+                  f"BEAT  {pads}   CHORD {chord:<9}  {gv:<26}", f"{s3:<72}", f"TEXT  {kar:<66}"], ansi, 76), flush=True)
             if not tty or t >= dur: break
             drawn, _ = True, time.sleep(min(0.05, dur - t))
     except KeyboardInterrupt: pass

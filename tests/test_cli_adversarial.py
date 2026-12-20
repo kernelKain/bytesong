@@ -469,7 +469,7 @@ class TestCLIAdversarial(unittest.TestCase):
             ptxt = tty_silent.getvalue()
             self.assertIn("\x1b[?25l", ptxt)
             self.assertIn("\x1b[?25h", ptxt)
-            self.assertIn("\x1b[5A", ptxt)
+            self.assertIn("\x1b[6A", ptxt)
             self.assertIn("[silent]", ptxt)
             for line in ptxt.splitlines():
                 self.assertLessEqual(len(ansi_re.sub("", line)), 80)
@@ -567,7 +567,7 @@ class TestCLIAdversarial(unittest.TestCase):
                     os.environ.pop("NO_COLOR", None)
                     self.assertEqual(bytesong.main(["p", "postcard.wav"]), 0)
                 vis = tty_v.getvalue()
-                self.assertIn("\x1b[5A", vis)
+                self.assertIn("\x1b[6A", vis)
                 self.assertIn("\x1b[38;2;250;204;21m", vis)
                 self.assertIn("\x1b[38;2;251;146;60m", vis)
                 plain = ansi_re.sub("", vis)
@@ -649,3 +649,77 @@ class TestCLIAdversarial(unittest.TestCase):
             proc.stderr.close()
             self.assertEqual(proc.wait(timeout=60), 1)
             self.assertEqual(stderr, "")
+
+    def test_32_karaoke_lyrics_locked_binary_and_windows_player(self) -> None:
+        """AC-27 (V1, P1): play types out open text, hides locked text, defangs binary, and uses winsound on Windows."""
+        ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+        class FakeTTY(io.StringIO):
+            encoding = "utf-8"
+
+            def isatty(self) -> bool:
+                return True
+
+        def play_tty(wav: Path, ticks: list[float]) -> str:
+            out, clock = FakeTTY(), iter(ticks)
+            with mock.patch.dict(os.environ, {"NO_COLOR": "1"}), \
+                 mock.patch("shutil.which", return_value=None), \
+                 mock.patch("time.monotonic", side_effect=lambda: next(clock)), \
+                 mock.patch("time.sleep", return_value=None), \
+                 contextlib.redirect_stdout(out):
+                self.assertEqual(bytesong.main(["play", str(wav)]), 0)
+            return out.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            msg = "Meet me under the clock tower at nine."
+            open_wav, locked_wav, bin_wav = (Path(tmp) / n for n in ("open.wav", "locked.wav", "bin.wav"))
+            self.assertEqual(helpers.run_cli("e", "-t", msg, "-o", str(open_wav))[0], 0)
+            self.assertEqual(helpers.run_cli("e", "-t", msg, "--key", "pw", "-o", str(locked_wav))[0], 0)
+
+            # V1: text appears progressively (a strict prefix mid-song, the whole message at the end)
+            text_rows = [ln for ln in play_tty(open_wav, [0.0, 2.0, 4.0, 99.0]).splitlines() if "TEXT  " in ln]
+            shown = [ln.split("TEXT  ", 1)[1].rstrip(" |") for ln in text_rows]
+            self.assertEqual(shown[-1], msg)
+            self.assertTrue(any(0 < len(s) < len(msg) and msg.startswith(s) for s in shown), shown)
+            for ln in text_rows:
+                self.assertLessEqual(len(ln), 80)
+
+            # Locked songs show [locked] and never the plaintext
+            locked_out = play_tty(locked_wav, [0.0, 99.0])
+            self.assertIn("[locked]", locked_out)
+            self.assertNotIn("clock tower", locked_out)
+
+            # Binary payloads with terminal control bytes cannot inject escapes into the visualizer
+            evil = Path(tmp) / "evil.bin"
+            evil.write_bytes(b"\x1b[2J\x1b]0;pwned\x07\x00\xff\xfe text")
+            self.assertEqual(helpers.run_cli("e", str(evil), "-o", str(bin_wav))[0], 0)
+            bin_out = play_tty(bin_wav, [0.0, 99.0])
+            self.assertIsNone(ansi_re.search(bin_out))
+            self.assertNotIn("\x07", bin_out)
+            self.assertIn("text", bin_out)
+
+            # P1: on Windows with no other player, a child Python plays the file via stdlib winsound
+            fake_proc = mock.Mock()
+            fake_proc.poll.return_value = None
+            out, clock = FakeTTY(), iter([0.0, 99.0])
+            with mock.patch.object(bytesong.os, "name", "nt"), \
+                 mock.patch("shutil.which", side_effect=lambda c: c if c == sys.executable else None), \
+                 mock.patch("subprocess.Popen", return_value=fake_proc) as m_popen, \
+                 mock.patch("time.monotonic", side_effect=lambda: next(clock)), \
+                 mock.patch("time.sleep", return_value=None), \
+                 contextlib.redirect_stdout(out):
+                # Call the player directly: argparse would build a WindowsPath while os.name is patched.
+                bytesong._play_wav(open_wav)
+            cmd = m_popen.call_args[0][0]
+            self.assertEqual((cmd[0], cmd[1], cmd[-1]), (sys.executable, "-c", str(open_wav)))
+            self.assertIn("winsound", cmd[2])
+            compile(cmd[2], "<winsound-child>", "exec")
+            self.assertIn("[audio]", out.getvalue())
+            fake_proc.terminate.assert_called_once()
+
+            # Off Windows the winsound child is never offered, even if the interpreter is on PATH
+            with mock.patch.object(bytesong.os, "name", "posix"), \
+                 mock.patch("shutil.which", side_effect=lambda c: c if c == sys.executable else None), \
+                 mock.patch("subprocess.Popen") as m_popen2:
+                play_tty(open_wav, [0.0, 99.0])
+            m_popen2.assert_not_called()
