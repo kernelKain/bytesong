@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 290" width="920" height="290" role="img" aria-label="bytesong encoding and decoding pipeline">
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .card { fill: #1e293b; stroke: #334155; stroke-width: 1.5; rx: 8; }
+      .accent { fill: #172554; stroke: #38bdf8; stroke-width: 1.8; rx: 8; }
+      .wav { fill: #14532d; stroke: #4ade80; stroke-width: 1.8; rx: 8; }
+      .title { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #f8fafc; }
+      .sub { font: 400 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #94a3b8; }
+      .hdr { font: 700 15px system-ui, -apple-system, sans-serif; fill: #e2e8f0; }
+      .tag { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #38bdf8; }
+      .tagg { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #4ade80; }
+      .arrow { stroke: #64748b; stroke-width: 2; fill: none; marker-end: url(#ah); }
+      .arrowg { stroke: #4ade80; stroke-width: 2; fill: none; marker-end: url(#ahg); }
+    </style>
+    <marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#64748b"/>
+    </marker>
+    <marker id="ahg" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4ade80"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="920" height="290" rx="12"/>
+  <text x="24" y="30" class="hdr">bytesong — Zero-Dependency Acoustic File Codec Pipeline (293 Lines, Python 3 Stdlib)</text>
+
+  <!-- Encode row -->
+  <text x="24" y="54" class="tag">ENCODE PATH</text>
+  <rect class="card" x="24" y="64" width="146" height="68"/>
+  <text x="36" y="88" class="title">1. Input / -t</text>
+  <text x="36" y="106" class="sub">File (0..64 KB)</text>
+  <text x="36" y="120" class="sub">or inline UTF-8</text>
+
+  <line class="arrow" x1="170" y1="98" x2="198" y2="98"/>
+
+  <rect class="card" x="200" y="64" width="168" height="68"/>
+  <text x="212" y="88" class="title">2. Frame + Lock</text>
+  <text x="212" y="106" class="sub">min(raw, zlib-9)</text>
+  <text x="212" y="120" class="sub">opt. PBKDF2 + XOR</text>
+
+  <line class="arrow" x1="368" y1="98" x2="396" y2="98"/>
+
+  <rect class="card" x="398" y="64" width="164" height="68"/>
+  <text x="410" y="88" class="title">3. 16-B Header</text>
+  <text x="410" y="106" class="sub">&gt;2sBBIII + crc8</text>
+  <text x="410" y="120" class="sub">32 solo hdr notes</text>
+
+  <line class="arrow" x1="562" y1="98" x2="590" y2="98"/>
+
+  <rect class="accent" x="592" y="64" width="176" height="68"/>
+  <text x="604" y="88" class="title">4. 2-Voice Synth</text>
+  <text x="604" y="106" class="sub">bright / lofi scale</text>
+  <text x="604" y="120" class="sub">+ 4-chord bass</text>
+
+  <line class="arrowg" x1="768" y1="98" x2="796" y2="98"/>
+
+  <rect class="wav" x="798" y="64" width="98" height="162"/>
+  <text x="814" y="132" class="title">16 kHz</text>
+  <text x="814" y="150" class="title">.WAV</text>
+  <text x="810" y="170" class="sub">16-bit mono</text>
+  <text x="810" y="184" class="sub">pure PCM</text>
+
+  <!-- Decode row -->
+  <text x="24" y="168" class="tagg">DECODE PATH</text>
+  <line class="arrowg" x1="798" y1="196" x2="770" y2="196"/>
+
+  <rect class="accent" x="592" y="162" width="176" height="68"/>
+  <text x="604" y="186" class="title">5. Goertzel DSP</text>
+  <text x="604" y="204" class="sub">Center-slice 16-bin</text>
+  <text x="604" y="218" class="sub">Parseval early-exit</text>
+
+  <line class="arrow" x1="592" y1="196" x2="564" y2="196"/>
+
+  <rect class="card" x="398" y="162" width="164" height="68"/>
+  <text x="410" y="186" class="title">6. Auto-Detect</text>
+  <text x="410" y="204" class="sub">tempo, mood, lock</text>
+  <text x="410" y="218" class="sub">fast-fail hdr check</text>
+
+  <line class="arrow" x1="398" y1="196" x2="370" y2="196"/>
+
+  <rect class="card" x="200" y="162" width="168" height="68"/>
+  <text x="212" y="186" class="title">7. Unlock &amp; Verify</text>
+  <text x="212" y="204" class="sub">bounded zlib bomb</text>
+  <text x="212" y="218" class="sub">guard + CRC32</text>
+
+  <line class="arrow" x1="200" y1="196" x2="172" y2="196"/>
+
+  <rect class="card" x="24" y="162" width="146" height="68"/>
+  <text x="36" y="186" class="title">8. Exact Output</text>
+  <text x="36" y="204" class="sub">Atomic -o file or</text>
+  <text x="36" y="218" class="sub">UTF-8 stdout</text>
+
+  <text x="24" y="264" class="sub">Zero RIFF metadata tricks · Zero LSB steganography · Survives ±2 LSB integer dither on every PCM sample</text>
+</svg>

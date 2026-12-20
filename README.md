@@ -1,10 +1,13 @@
 # bytesong
 
-**Encode any small-to-medium file (`0..64 KB`) into a playable 16-bit mono two-voice pentatonic chiptune `.wav` (melody + chord bassline) and recover the exact original bytes bit-for-bit from the PCM waveform—using zero third-party packages.**
+**Turn any short secret message (`-t`) or local file (`0..64 KB`) into a playable 16-bit mono two-voice pentatonic chiptune `.wav` (`bright` or `lofi` mood, optional `--key` passphrase lock) and recover the exact original bytes bit-for-bit from the PCM waveform—using zero third-party packages.**
 
 - **Event & Discipline:** Code Olympics — Winter Championship 2026, **Sprint** lane (`<= 300` counted lines, standard library only)
-- **Source Footprint:** **`282 / 300`** counted lines in [`bytesong.py`](bytesong.py) (`0` lines over 120 chars; 100% Python 3 standard library)
-- **Tests:** `20` offline deterministic `unittest` cases in [`tests/test_bytesong.py`](tests/test_bytesong.py) (free under Sprint rules)
+- **Source Footprint:** **`293 / 300`** counted lines in [`bytesong.py`](bytesong.py) (`0` lines over 120 chars; 100% Python 3 standard library)
+- **Tests:** `25` offline deterministic `unittest` cases across `5` modular files in [`tests/`](tests/) (free under Sprint rules)
+- **Deep Dive:** Formal wire & DSP spec in [`SPEC.md`](SPEC.md) · Playable samples in [`examples/`](examples/README.md) · History in [`CHANGELOG.md`](CHANGELOG.md)
+
+![bytesong terminal preview for a locked lo-fi musical postcard](assets/terminal_preview.svg)
 
 ---
 
@@ -12,38 +15,41 @@
 
 **Prerequisite:** Python `3.10+` (verified on Python `3.14.4`). No virtual environment, packages, API keys, or network access required.
 
-### 1. Self-encode `bytesong.py` into music, listen, and recover it bit-for-bit
+### 1. Musical Secret Postcard (4-second locked Lo-Fi chiptune)
 
 ```bash
-# Encode bytesong.py itself into a playable 16 kHz 16-bit mono pentatonic .wav
+# Encode a secret message into a 4.20 s passphrase-locked lo-fi chiptune .wav
+python3 bytesong.py encode -t "Meet at the rooftop at 9pm!" --mood lofi --key rooftop -o /tmp/secret.wav
+
+# Play it locally (optional — pick whichever is installed):
+#   Linux: aplay /tmp/secret.wav   |   macOS: afplay /tmp/secret.wav   |   Any: ffplay -autoexit /tmp/secret.wav
+
+# Inspect metadata, mood, lock status, live Goertzel MARGIN, and pitch roll (< 0.2 s)
+python3 bytesong.py inspect /tmp/secret.wav
+
+# Missing or wrong keys fail cleanly; right key prints the message straight to stdout
+python3 bytesong.py decode /tmp/secret.wav                 # exit 1: error: locked
+python3 bytesong.py decode /tmp/secret.wav --key wrong     # exit 1: error: corrupt
+python3 bytesong.py decode /tmp/secret.wav --key rooftop   # prints: Meet at the rooftop at 9pm!
+```
+
+### 2. Self-encode `bytesong.py` into music, verify, and execute the recovered script
+
+```bash
 python3 bytesong.py encode bytesong.py -o /tmp/bytesong.wav
-
-# Play a few seconds in your local player (optional — pick whichever is installed):
-#   Linux: aplay /tmp/bytesong.wav   |   macOS: afplay /tmp/bytesong.wav   |   Any: ffplay -autoexit -t 8 /tmp/bytesong.wav
-
-# Inspect metadata, live Goertzel MARGIN, and 64-note pitch roll read-only (< 0.2 s)
-python3 bytesong.py inspect /tmp/bytesong.wav
-
-# Verify the .wav decodes bit-for-bit identically to bytesong.py
 python3 bytesong.py verify bytesong.py /tmp/bytesong.wav
-
-# Decode the .wav back into a fresh Python script and execute it
 python3 bytesong.py decode /tmp/bytesong.wav -o /tmp/recovered.py
 cmp -s bytesong.py /tmp/recovered.py && echo "BIT-FOR-BIT IDENTICAL"
 python3 /tmp/recovered.py --help
 ```
 
-### 2. Run the full 16-case adversarial + Sprint-budget test suite
+### 3. Run the modular test suite & check Sprint line budget
 
 ```bash
 python3 -m unittest discover -s tests -v
-```
-
-### 3. Verify the official Sprint line count (if `sprint_count.py` is available)
-
-```bash
-python3 /path/to/sprint_count.py .
-# Expected: 282  bytesong.py  /  282  TOTAL of 300: inside the limit (1 test file not counted)
+# Optional (if sprint_count.py is available):
+# python3 /path/to/sprint_count.py .
+# Expected: 293  bytesong.py  /  293  TOTAL of 300: inside the limit (5 test files not counted)
 ```
 
 ---
@@ -52,67 +58,28 @@ python3 /path/to/sprint_count.py .
 
 | Command | Purpose | Flags |
 |---|---|---|
-| `python3 bytesong.py encode <input> -o <wav>` | Turn a `0..64 KB` file into a click-free pentatonic `.wav` | `--fast` (`22 ms/note` tempo), `--ascii` (plain ASCII pitch roll) |
-| `python3 bytesong.py decode <wav> -o <output>` | Demodulate PCM waveform back to exact original bytes (auto-detects tempo & compression) | — |
-| `python3 bytesong.py verify <input> <wav>` | Check bit-for-bit match against the original file without writing output | — |
-| `python3 bytesong.py inspect <wav>` | Read header, mode, note count, duration, live Goertzel `MARGIN`, `CRC32`, and pitch roll (decodes only the header + first 64 notes) | `--ascii` |
+| `python3 bytesong.py encode [<input> \| -t <text>] -o <wav>` | Turn a `0..64 KB` file or inline UTF-8 message into a click-free 2-voice `.wav` | `--fast` (`22 ms/note`), `--mood bright\|lofi`, `--key <passphrase>`, `--ascii` |
+| `python3 bytesong.py decode <wav> [-o <output>]` | Demodulate PCM waveform back to exact bytes (auto-detects tempo, mood, lock); omit `-o` to print UTF-8 text to `stdout` | `--key <passphrase>` |
+| `python3 bytesong.py verify <input> <wav>` | Check bit-for-bit match against the original file without writing output | `--key <passphrase>` |
+| `python3 bytesong.py inspect <wav>` | Read header, mode/mood/lock, note count, duration, live Goertzel `MARGIN`, `CRC32`, and pitch roll (header + first 64 notes) | `--ascii` |
 
-- **Exit codes:** `0` on success, `1` on typed `bytesong: error: <category>: <message>` (`stderr`, zero tracebacks across `io`, `limit`, `format`, `truncated`, `corrupt`, `mismatch`), `2` on CLI usage errors.
-- **Sample `encode` output (`<= 80` cols, zero ANSI escapes):**
-
-```text
-ACTION     encode
-INPUT      bytesong.py
-OUTPUT     /tmp/bytesong.wav
-MODE       musical (50 ms/note)
-ENCODING   zlib (19802 B -> 6645 B)
-AUDIO      13322 notes, 665.20 s, 16 kHz mono
-CRC32      d6ac6776
-SHA256     8c69845ebcbb62e2b7b1cbf0393b61902cbe57325cde0b0b3d2dbd3db16f5799
-ROLL       ▄▅▇▆▆▇▂▇▄▆▄▄▇▆▆▄▅▂▇██▃▂▆▃▁█▄█▃▂██▅▃▁▆▂▂▃▂█▅▆█▆▃▄▂▅▇▄▃██▇▇▄▇▆▂▅▇▅
-```
-
-- **Sample `inspect` output** (the `MARGIN` row is measured live from the audio: the smallest winner / runner-up Goertzel energy ratio over the header and the first 64 body notes):
-
-```text
-ACTION     inspect
-INPUT      /tmp/bytesong.wav
-MODE       musical (50 ms/note)
-ENCODING   zlib (orig 19802 B, payload 6645 B)
-NOTES      13322 (32 header + 13290 body)
-DURATION   665.20 s (10643264 frames @ 16 kHz)
-MARGIN     21.4:1 min (hdr 21.4:1, body 69.4:1; 96 notes)
-CRC32      d6ac6776
-ROLL       ▄▅▇▆▆▇▂▇▄▆▄▄▇▆▆▄▅▂▇██▃▂▆▃▁█▄█▃▂██▅▃▁▆▂▂▃▂█▅▆█▆▃▄▂▅▇▄▃██▇▇▄▇▆▂▅▇▅
-```
+- **Exit codes:** `0` on success, `1` on typed `bytesong: error: <category>: <message>` (`stderr`, zero tracebacks across `io`, `limit`, `format`, `truncated`, `corrupt`, `mismatch`, `locked`), `2` on CLI usage errors.
 
 ---
 
 ## How It Works (Architecture & Main Engineering Decisions)
 
-```mermaid
-flowchart LR
-    IN["Input File (0..64 KB)"] --> COMP["Auto min(raw, zlib lvl 9)"]
-    COMP --> HDR["16-B Header (>2sBBIII: BS, vflags, crc8, orig_len, pay_len, CRC32)"]
-    HDR --> NIB["4-Bit Nibbles: 32 hdr @ 352 smp + 2*pay_len body @ 800 or 352 smp"]
-    NIB --> SYN["16-Tone Just-Intonation Pentatonic Synth + I-V-vi-IV Bass (16 kHz mono, cosine edges)"]
-    SYN --> WAV[".wav File"]
-    WAV --> DEM["Center-Slice Goertzel + Parseval Early Exit (hdr 320, body 640 or 320)"]
-    DEM --> VAL["Validate magic, crc8, frame count, bounded zlib, CRC32"]
-    VAL --> OUT["Restored File (written only after CRC32 pass)"]
-```
+![bytesong encoding and decoding pipeline](assets/pipeline.svg)
 
-1. **Zero Steganography — Pure 16-Tone Musical FSK:** Every byte splits into two big-endian 4-bit nibbles (`0..15`), each mapped to a pure sine note in a 3-octave **Just-Intonation Major Pentatonic** scale (`600, 675, 750, 900, 1000, 1200, 1350, 1500, 1800, 2000, 2400, 2700, 3000, 3600, 4000, 4800 Hz`). Test Case 7 (`test_07_acoustic_honesty_dither_and_energy_ratio`) strips all WAV metadata into a fresh file and adds `±2` random integer LSB dither to *every single audio sample*—and still recovers 100% of the bytes bit-for-bit.
-2. **Orthogonal `k × 25 Hz` Bins + Raised-Cosine Edges:** Every frequency is an exact integer multiple of `25 Hz`. In `--musical` mode (`800` samples = `50 ms`), the outer `80` samples on each side taper smoothly from `0` via a raised-cosine ramp (eliminating speaker clicks; edge amplitude = `0`), while the decoder analyzes only the unwindowed middle `640` samples (`40 ms = 1 / 25 Hz`). Because every note completes an exact whole number of cycles inside `640` samples, pure-tone crosstalk is `0`; the only energy that leaks into another bin is the deliberate `0.12` warm overtone, which lands on the octave-above bin (measured winner/runner-up energy ratio on the self-encoded `bytesong.py`, including bass: **`69.4 : 1`** in `--musical`, **`20.8 : 1`** in `--fast`, **`21.4 : 1`** in the fixed-tempo header; every ratio stays `>= 10 : 1` even after `±2` LSB dither).
-3. **Two-Voice Chiptune: Orthogonal `I–V–vi–IV` Bassline + Warm Timbre:** The 32 header notes play solo like a boot chime. Every body note layers a quiet bass note (`BASS_FREQS = 300, 450, 250, 400 Hz`, amplitude `3800`) that advances one chord every `8` notes (`--musical`) or `16` notes (`--fast`). All four bass pitches are exact multiples of `50 Hz` and sit below the lowest melody tone (`600 Hz`), so each completes a whole number of cycles in both the `640`- and `320`-sample analysis windows: the bass is audible but adds `0` theoretical crosstalk to the 16 melody bins. Melody notes whose octave stays below Nyquist (`2 × f < 8000 Hz`) also get a `0.12` 2nd harmonic for a warmer timbre; the decoder still sees the true note with a large margin because the harmonic holds only `0.12² ≈ 1.4%` of the note's power. Peak PCM amplitude measured `19,635 / 32,767` (a test enforces `<= 24,000`, so no clipping), and the raised-cosine edges are applied to the whole mixed note, so chord changes stay click-free.
-4. **Fixed-Tempo Header Rule (Auto-Detecting `--fast` vs `--musical`):** The 16-byte header (`>2sBBIII`, `32` nibbles) is *always* encoded at `N_FAST = 352` samples (`0.704 s`). `decode` reads those 32 notes first, checks magic `"BS"` and `hdr_crc8` in `< 2 ms`, reads `is_fast` and `is_zlib` from `vflags`, and switches automatically to `800` or `352` samples/note for the body.
-5. **Auto `zlib`-vs-Raw Selection:** `encode` runs `zlib.compress(data, level=9)` and picks whichever of `compressed` or `raw` is strictly smaller—shrinking code/text by ~65–70% while guaranteeing zero expansion on random or already-compressed binaries.
-6. **Parseval-Accelerated Pure-Python Goertzel:** Instead of a full FFT or `NumPy`, `bytesong` runs Goertzel's 2-tap real recurrence (`s0 = x + coeff * s1 - s2`) over the 16 known bins. By Parseval's theorem, a single bin can hold at most half of `M * sum(x^2)`, so the decoder stops scanning as soon as one bin passes `0.30 * M * sum(x^2)` (`> 60%` of that maximum), computed with C-speed `math.sumprod` on Python 3.12+ and a 3.10/3.11 fallback. This shortcut was checked exhaustively for all 16 notes × 4 bass chords in both tempos and for the solo header: the true note always clears the trigger by at least `1.46×`, and no wrong bin ever reaches more than `7.7%` of it, so the shortcut never picks the wrong note and every decode is exact.
-7. **Live Acoustic Proof (`inspect` → `MARGIN`):** `inspect` re-measures the full 16-bin Goertzel energies for the header and the first 64 body notes and prints the smallest winner / runner-up ratio, so the separation between the right note and the next-best bin is shown from the actual audio, not asserted.
-8. **Defense Against Hostile `.wav` Inputs:**
-   - **Pre-allocation WAV guard:** Rejects non-RIFF files, wrong channel/bit-depth/sample-rate, and frame counts exceeding the `64 KB` ceiling before allocating PCM memory.
-   - **Zip-bomb cap:** Uses `zlib.decompressobj().decompress(payload, orig_len + 1)` and aborts before `flush()` if `len(raw) > orig_len` or `unconsumed_tail` is non-empty, bounding RAM allocation to `65,537 B`.
-   - **Atomic memory-first output:** Never opens `-o <output>` until frame count, decompression, and `CRC32` all pass—leaving zero corrupt partial files on error.
+1. **Zero Steganography — Pure 16-Tone Musical FSK:** Every byte splits into two big-endian 4-bit nibbles (`0..15`), each mapped to a note in a 3-octave orthogonal pentatonic scale (`bright` Major Pentatonic `600..4800 Hz` or `lofi` Minor Pentatonic `500..4000 Hz`). `test_07_acoustic_honesty_dither_and_energy_ratio` strips all WAV metadata into a fresh file and adds `±2` random integer LSB dither to *every single audio sample*—and still recovers 100% of the bytes bit-for-bit.
+2. **Orthogonal `k × 25 Hz` Bins + Raised-Cosine Edges:** Every frequency is an exact integer multiple of `25 Hz`. In `--musical` mode (`800` samples = `50 ms`), the outer `80` samples on each side taper smoothly from `0` via a raised-cosine ramp (eliminating speaker clicks; edge amplitude = `0`), while the decoder analyzes only the unwindowed middle `640` samples (`40 ms = 1 / 25 Hz`). Pure-tone crosstalk is `0`; only the deliberate `0.12` warm 2nd harmonic lands on the octave-above bin, leaving **`69.4 : 1`** (`--musical`) and **`20.8 : 1`** (`--fast`) separation even under `±2` LSB dither.
+3. **Two-Voice Chiptune (`bright` & `lofi` Moods):** The 32 header notes play solo like a boot chime. Body notes layer an orthogonal 4-chord bass (`I–V–vi–IV` `300, 450, 250, 400 Hz` for `bright`; `i–VI–III–VII` `250, 200, 300, 450 Hz` for `lofi`) advancing every `8` (`--musical`) or `16` (`--fast`) notes. All bass frequencies are exact `50 Hz` multiples strictly below `500 Hz`, adding `0` theoretical crosstalk to the 16 melody bins while keeping peak PCM `<= 20,200 / 32,767` (zero clipping).
+4. **Fixed-Scale, Fixed-Tempo Header Rule:** The 16-byte header (`>2sBBIII`, `32` nibbles) is *always* encoded in solo `bright` at `N_FAST = 352` samples (`0.704 s`). `decode` reads those 32 notes first, checks magic `"BS"` and `hdr_crc8`, and auto-detects tempo, compression, mood, and lock status before touching the body.
+5. **Passphrase Lock (`--key`, `FLAG_LOCKED = 0x08`):** Prepends an 8-byte random salt (`os.urandom(8)`) and XORs the compressed/raw payload with a `PBKDF2-HMAC-SHA256` (`50,000` iterations) + counter SHA-256 keystream. Missing keys fail fast after the header (`error: locked`); wrong keys fail `zlib` or `CRC32` (`error: corrupt`).
+6. **Parseval-Accelerated Goertzel + Live `MARGIN`:** Instead of an FFT or `NumPy`, Goertzel's 2-tap recurrence (`s0 = x + coeff * s1 - s2`) scans the 16 known bins and stops early once a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the Parseval single-bin bound). `inspect` runs the full 16-bin scan on the header + first 64 body notes to print the live measured `MARGIN`.
+7. **Defense Against Hostile `.wav` Inputs:** Pre-allocation WAV header checks, `zlib.decompressobj().decompress(payload, orig_len + 1)` zip-bomb bounding (`65,537 B` RAM cap), and atomic memory-first file writes (zero corrupt partial output files on error).
+
+![Measured note envelope and 16-bin Goertzel spectrum](assets/envelope_spectrum.svg)
 
 ---
 
@@ -120,16 +87,17 @@ flowchart LR
 
 | Check | Result (Python `3.14.4`, stdlib only) |
 |---|---|
-| Sprint line count (`bytesong.py`) | **`282 / 300`** counted lines, `0` lines `> 120` chars, `100%` stdlib imports |
-| Full 16-case adversarial + two-voice (`AC-14`) + budget suite (`20` tests) | **20/20 PASS** in `~7.2 s` |
-| Self-encode + self-decode (`bytesong.py`, `19,802 B` → `6,645 B` zlib) | **`~3.1 s`** (`--musical`), bit-for-bit identical `SHA-256`, `recovered.py --help` exits `0` |
-| Goertzel winner / runner-up bin energy ratio (with bass + overtone) | **`69.4 : 1`** (`--musical` body), **`20.8 : 1`** (`--fast` body), **`21.4 : 1`** (header); `>= 10 : 1` required by a test, also under `±2` LSB dither |
-| Click-free note boundaries and headroom (`AC-09`, `AC-14`) | First and last PCM sample of every note table (all 4 bass chords) = `0` (`<= 64`); peak PCM `19,635` on `bytesong.py` (test cap `24,000`) |
+| Sprint line count (`bytesong.py`) | **`293 / 300`** counted lines, `0` lines `> 120` chars, `100%` stdlib imports, Python `3.10` syntax verified |
+| Modular test suite (`tests/`, `5` free files) | **25/25 PASS** (framing, acoustic bright + lofi `±2` dither, CLI/adversarial, Sprint budget) |
+| Self-encode + self-decode (`bytesong.py`, `22,275 B` → `7,493 B` zlib) | **`~3.4 s`** (`--musical`), bit-for-bit identical `SHA-256`, `recovered.py --help` exits `0` |
+| Goertzel winner / runner-up bin ratio (bright & lofi + `±2` dither) | **`69.4 : 1`** (`--musical` body), **`20.8 : 1`** (`--fast` body), **`21.4 : 1`** (header) |
+| Click-free note boundaries & headroom | Every note edge = `0` (`<= 64`); peak PCM `<= 20,200 / 32,767` (test cap `24,000`) |
 
 **Known limits (by design):**
 - **Input size ceiling:** `64 KB` (`65,536 B`) max; larger files fail immediately (`< 0.2 s`) with `error: limit`.
-- **Lossless PCM channel only:** Survives WAV metadata stripping and `±2` LSB integer dither, but is **not** designed for lossy audio compression (MP3, AAC, Opus) or noisy speaker-to-microphone air-gap rooms (which require slower 1-bit FSK + forward error correction).
-- **Pure-Python decode speed scales with payload, not input size:** a `64 KB` source-code input (compresses to `~7 KB`) decodes in `~3.2 s`; an incompressible `50 KB` random binary takes `~22 s` (`--musical`) or `~11 s` (`--fast`) in pure Python (measured with `±2` LSB dither, Python `3.14.4`).
+- **Lossless PCM channel only:** Survives WAV metadata stripping and `±2` LSB integer dither, but is **not** designed for lossy codecs (MP3/AAC/Opus) or noisy speaker-to-microphone air-gap rooms.
+- **Lightweight passphrase lock:** `--key` uses stdlib `PBKDF2-HMAC-SHA256` + SHA-256 XOR + plaintext `CRC32` for playful musical postcards—not audited production cryptography.
+- **Pure-Python decode speed scales with payload:** compressible `64 KB` code decodes in `~3.2 s`; incompressible `50 KB` random binary takes `~22 s` (`--musical`) or `~11 s` (`--fast`).
 - **Audio playback:** `bytesong` writes standard `.wav` files and intentionally does not spawn OS audio players.
 
 ---
@@ -137,10 +105,27 @@ flowchart LR
 ## Repository Layout
 
 ```text
-bytesong.py            # Complete 282-line stdlib acoustic codec & CLI
-tests/test_bytesong.py # 20 deterministic tests (16-case matrix + two-voice AC-14 + AST stdlib/line-budget + perf)
-README.md              # This guide
-LICENSE                # MIT License
+bytesong.py               # Complete 293-line stdlib acoustic codec & CLI
+README.md                 # Quick start, architecture, measured results, and limits
+SPEC.md                   # Wire format, frequency/chord tables, Goertzel/Parseval math
+CHANGELOG.md              # Version history (v1.0 -> v1.3)
+LICENSE                   # MIT License
+assets/
+  pipeline.svg            # End-to-end encode/decode signal-flow diagram
+  envelope_spectrum.svg   # Real data-generated waveform envelope & Goertzel spectrum
+  terminal_preview.svg    # Verbatim locked lo-fi postcard terminal session
+examples/
+  README.md               # Playable sample guide & verify/decode commands
+  hello.txt               # 70-byte plaintext sample
+  hello_musical.wav       # Bright mood, --musical (7.70 s)
+  hello_fast.wav          # Bright mood, --fast (3.78 s)
+  secret_lofi.wav         # Locked lo-fi postcard (4.20 s, passphrase: rooftop)
+tests/
+  helpers.py              # Shared CLI runner, Goertzel & Sprint line-counter helpers
+  test_framing.py         # Binary header, zlib/raw, passphrase lock & zip-bomb tests
+  test_acoustic.py        # Dual-tempo, +-2 LSB dither, bright & lofi 2-voice, perf
+  test_cli_adversarial.py # Postcards CLI, verify/inspect, hostile WAV & error taxonomy
+  test_sprint_budget.py   # AST stdlib-only, <= 295 lines, 0 width penalties, Py 3.10
 ```
 
 ---

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 376" width="920" height="376" role="img" aria-label="bytesong terminal preview for locked lo-fi musical postcard">
+  <defs>
+    <style>
+      .bg { fill: #0b1120; stroke: #334155; stroke-width: 1.5; }
+      .bar { fill: #1e293b; }
+      .title { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #94a3b8; }
+      .term { font: 400 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+    </style>
+  </defs>
+  <rect class="bg" x="1" y="1" width="918" height="374" rx="10"/>
+  <path class="bar" d="M 11 1 H 909 Q 919 1 919 11 V 34 H 1 V 11 Q 1 1 11 1 Z"/>
+  <circle cx="22" cy="18" r="5.5" fill="#ef4444"/>
+  <circle cx="40" cy="18" r="5.5" fill="#f59e0b"/>
+  <circle cx="58" cy="18" r="5.5" fill="#22c55e"/>
+  <text x="460" y="22" text-anchor="middle" class="title">bytesong — Musical Secret Postcard (4.20 s Lo-Fi Chiptune, Zero Dependencies)</text>
+  <text xml:space="preserve" x="22" y="58" fill="#38bdf8" class="term">$ python3 bytesong.py encode -t &quot;Meet at the rooftop at 9pm!&quot; --mood lofi --key rooftop -o examples/secret_lofi.wav</text><text xml:space="preserve" x="22" y="77" fill="#38bdf8" class="term">$ python3 bytesong.py inspect examples/secret_lofi.wav</text><text xml:space="preserve" x="22" y="96" fill="#e2e8f0" class="term">ACTION     inspect</text><text xml:space="preserve" x="22" y="115" fill="#e2e8f0" class="term">INPUT      examples/secret_lofi.wav</text><text xml:space="preserve" x="22" y="134" fill="#e2e8f0" class="term">MODE       musical (50 ms/note), lofi, locked</text><text xml:space="preserve" x="22" y="153" fill="#e2e8f0" class="term">ENCODING   raw (orig 27 B, payload 35 B)</text><text xml:space="preserve" x="22" y="172" fill="#e2e8f0" class="term">NOTES      102 (32 header + 70 body)</text><text xml:space="preserve" x="22" y="191" fill="#e2e8f0" class="term">DURATION   4.20 s (67264 frames @ 16 kHz)</text><text xml:space="preserve" x="22" y="210" fill="#e2e8f0" class="term">MARGIN     21.4:1 min (hdr 21.4:1, body 69.4:1; 96 notes)</text><text xml:space="preserve" x="22" y="229" fill="#e2e8f0" class="term">CRC32      2a381bf3</text><text xml:space="preserve" x="22" y="248" fill="#e2e8f0" class="term">ROLL       █▅█▅▄▆▇▁▄▄█▆▂▆▅▃▁▅█▇▁█▄▆▂▅▅▇██▁▄▇▁█▂▃▃▁▃█▅▃▇█▆▂▅▅█▄▂▇█▂▄▂█▂▃▆▁▁█</text><text xml:space="preserve" x="22" y="286" fill="#38bdf8" class="term">$ python3 bytesong.py decode examples/secret_lofi.wav</text><text xml:space="preserve" x="22" y="305" fill="#f87171" class="term">bytesong: error: locked: passphrase required (pass --key &lt;passphrase&gt;)</text><text xml:space="preserve" x="22" y="324" fill="#38bdf8" class="term">$ python3 bytesong.py decode examples/secret_lofi.wav --key rooftop</text><text xml:space="preserve" x="22" y="343" fill="#4ade80" class="term">Meet at the rooftop at 9pm!</text>
+</svg>

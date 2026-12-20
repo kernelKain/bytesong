@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to `bytesong` during the Code Olympics — Winter Championship 2026 (Sprint lane) build window.
+
+## v1.3 — 2026-12-20
+- **Musical Secret Postcards:** Added inline `-t` / `--text` input on `encode` and direct UTF-8 `stdout` output on `decode` when `-o` is omitted (with a clean `error: format` guard for non-UTF-8 binary payloads).
+- **Passphrase Locking (`--key`):** Activated `FLAG_LOCKED = 0x08` with an 8-byte random salt (`os.urandom(8)`), `PBKDF2-HMAC-SHA256` (`50,000` iterations), and counter-mode SHA-256 XOR stream; fast-fails missing keys with `error: locked` before body demodulation.
+- **Lo-Fi Mood (`--mood bright|lofi`):** Activated `FLAG_LOFI = 0x04` using an orthogonal Minor Pentatonic scale (`500..4000 Hz`) and `i–VI–III–VII` bass (`250, 200, 300, 450 Hz`) with `69.4:1` (`--musical`) / `20.8:1` (`--fast`) Goertzel separation.
+- **Modular Test Suite & Documentation:** Split `tests/` into 5 focused modules (`helpers.py`, `test_framing.py`, `test_acoustic.py`, `test_cli_adversarial.py`, `test_sprint_budget.py`, 25/25 passing) and added `SPEC.md`, `CHANGELOG.md`, real-data `assets/*.svg`, and playable `examples/*.wav` (`0` extra counted Sprint lines; `bytesong.py` at `293 / 300` lines).
+
+## v1.2 — 2026-12-20
+- **Two-Voice Chiptune Synth:** Layered an orthogonal `I–V–vi–IV` bassline (`300, 450, 250, 400 Hz`) and Nyquist-safe `0.12` 2nd harmonic onto body notes while keeping peak amplitude `<= 24,000` and click-free `0`-amplitude edges.
+- **Live Acoustic Proof:** Added the `MARGIN` row to `inspect` reporting the measured minimum winner/runner-up Goertzel energy ratio across inspected notes.
+
+## v1.1 — 2026-12-20
+- **Adversarial Verification & Docs:** Added the 16-case adversarial evaluation matrix (`±2` LSB dither, zip-bomb bounds, truncated/corrupt WAVs, Sprint AST/line-budget checks) and judge-ready `README.md`.
+
+## v1.0 — 2026-12-19
+- **Initial Codec & CLI:** Implemented the 16-byte self-checking binary header (`>2sBBIII`), auto raw-vs-`zlib` selection, 16-tone Just-Intonation pentatonic `.wav` synth, center-slice Goertzel demodulator, and 4-subcommand CLI (`encode`, `decode`, `verify`, `inspect`) with 64-note terminal pitch roll.
