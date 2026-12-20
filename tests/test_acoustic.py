@@ -1,0 +1,223 @@
+"""Acoustic DSP, dual-tempo, +-2 LSB dither, 2-voice bright/lofi, and performance tests."""
+
+from array import array
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import wave
+
+import bytesong
+
+try:
+    from tests import helpers
+except ImportError:
+    import helpers
+
+
+class TestAcoustic(unittest.TestCase):
+    """Cases 6–7, AC-08, AC-09, AC-14 (bright 2-voice), AC-15 (lofi 2-voice), CHK-05."""
+
+    def test_06_fast_mode_under_half_frames_auto_decodes(self) -> None:
+        """Case 6: 4 KB --fast round-trip (< 50% frames vs --musical, auto-decoded)."""
+        data = random.Random(2026).randbytes(4096)
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = Path(tmp) / "f.bin"
+            wav_m, wav_f = Path(tmp) / "mus.wav", Path(tmp) / "fast.wav"
+            out = Path(tmp) / "f.out"
+            inp.write_bytes(data)
+            self.assertEqual(helpers.run_cli("encode", str(inp), "-o", str(wav_m))[0], 0)
+            self.assertEqual(helpers.run_cli("encode", str(inp), "-o", str(wav_f), "--fast")[0], 0)
+            with wave.open(str(wav_m), "rb") as wm, wave.open(str(wav_f), "rb") as wf:
+                self.assertLess(wf.getnframes() / wm.getnframes(), 0.50)
+            code, stdout, stderr = helpers.run_cli("decode", str(wav_f), "-o", str(out))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("fast (auto-detected)", stdout)
+            self.assertEqual(out.read_bytes(), data)
+
+    def test_07_acoustic_honesty_dither_and_energy_ratio(self) -> None:
+        """Case 7 (AC-08): strip WAV metadata + +-2 LSB dither -> 100% exact recovery."""
+        rng = random.Random(1337)
+        payload = bytes(range(256)) + rng.randbytes(256)
+        with tempfile.TemporaryDirectory() as tmp:
+            for fast in (False, True):
+                with self.subTest(fast=fast):
+                    _, _, pcm = bytesong.encode_pcm(payload, fast=fast)
+                    samples = array("h", pcm)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    stride, edge = (
+                        (bytesong.N_FAST, bytesong.E_FAST)
+                        if fast
+                        else (bytesong.N_MUSICAL, bytesong.E_MUSICAL)
+                    )
+                    core = stride - 2 * edge
+                    min_ratio = float("inf")
+                    for idx in range(64):
+                        start = bytesong.HEADER_FRAMES + idx * stride + edge
+                        ranked = sorted(
+                            bytesong.goertzel_powers(samples[start : start + core].tolist()),
+                            reverse=True,
+                        )
+                        min_ratio = min(min_ratio, ranked[0] / ranked[1] if ranked[1] > 0 else float("inf"))
+                    self.assertGreaterEqual(min_ratio, 6.0)
+
+                    dithered = array(
+                        "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
+                    )
+                    if sys.byteorder != "little":
+                        dithered.byteswap()
+                    fresh = Path(tmp) / f"dither_{int(fast)}.wav"
+                    bytesong.write_wav_pcm(fresh, dithered.tobytes())
+                    _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(fresh))
+                    self.assertEqual(recovered, payload)
+
+    def test_17_two_voice_bassline_timbre_and_margin(self) -> None:
+        """AC-14 (S-02): 2-voice bright I-V-vi-IV bass, peak <= 24k, ratio >= 10, MARGIN."""
+        rng = random.Random(20261220)
+        payload = rng.randbytes(48)
+        with tempfile.TemporaryDirectory() as tmp:
+            for fast in (False, True):
+                with self.subTest(fast=fast):
+                    hdr, _, pcm = bytesong.encode_pcm(payload, fast=fast)
+                    samples = array("h", pcm)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    self.assertLessEqual(max(abs(s) for s in samples), 24_000)
+                    stride, edge = (
+                        (bytesong.N_FAST, bytesong.E_FAST)
+                        if fast
+                        else (bytesong.N_MUSICAL, bytesong.E_MUSICAL)
+                    )
+                    for i in range(bytesong.HEADER_NIBBLES):
+                        off = i * bytesong.N_FAST
+                        self.assertLessEqual(abs(samples[off]), 64)
+                        self.assertLessEqual(abs(samples[off + bytesong.N_FAST - 1]), 64)
+                    for i in range(hdr.payload_len * 2):
+                        off = bytesong.HEADER_FRAMES + i * stride
+                        self.assertLessEqual(abs(samples[off]), 64)
+                        self.assertLessEqual(abs(samples[off + stride - 1]), 64)
+
+                    hdr_core = bytesong.N_FAST - 2 * bytesong.E_FAST
+                    hdr_seg = samples[bytesong.E_FAST : bytesong.E_FAST + hdr_core]
+                    for bass_hz in bytesong.BASS_FREQS:
+                        self.assertLess(
+                            helpers.goertzel_bin_power(hdr_seg, bass_hz),
+                            (200.0 * hdr_core / 2) ** 2,
+                        )
+
+                    chord_len, core = (16 if fast else 8), stride - 2 * edge
+                    for chord_idx, bass_hz in enumerate(bytesong.BASS_FREQS):
+                        seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
+                        self.assertGreater(
+                            helpers.goertzel_bin_power(samples[seg_start : seg_start + core], bass_hz),
+                            (3000.0 * core / 2) ** 2,
+                        )
+
+                    dithered = array(
+                        "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
+                    )
+                    hdr_margin = bytesong._min_margin(
+                        dithered, 0, bytesong.HEADER_NIBBLES, bytesong.N_FAST, bytesong.E_FAST
+                    )
+                    body_margin = bytesong._min_margin(
+                        dithered, bytesong.HEADER_FRAMES, hdr.payload_len * 2, stride, edge
+                    )
+                    self.assertGreaterEqual(min(hdr_margin, body_margin), 10.0)
+                    if sys.byteorder != "little":
+                        dithered.byteswap()
+                    wav = Path(tmp) / f"s02_{int(fast)}.wav"
+                    bytesong.write_wav_pcm(wav, dithered.tobytes())
+                    _, _, recovered = bytesong.decode_pcm(bytesong.read_wav_pcm(wav))
+                    self.assertEqual(recovered, payload)
+
+                    code, ins_out, stderr = helpers.run_cli("inspect", str(wav))
+                    self.assertEqual((code, stderr), (0, ""))
+                    self.assertIn("MARGIN     ", ins_out)
+                    helpers.assert_80_cols(self, ins_out)
+
+            for label, data in (("empty", b""), ("ff", b"\xff")):
+                inp, wav = Path(tmp) / f"{label}.bin", Path(tmp) / f"{label}.wav"
+                inp.write_bytes(data)
+                self.assertEqual(helpers.run_cli("encode", str(inp), "-o", str(wav))[0], 0)
+                code, ins_out, stderr = helpers.run_cli("inspect", str(wav))
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertIn("MARGIN     ", ins_out)
+                helpers.assert_80_cols(self, ins_out)
+
+    def test_18_lofi_mood_exhaustive_acoustics_dither_and_parseval(self) -> None:
+        """AC-15 (S-03): Lo-Fi 16x4 notes/chords, +-2 dither, ratio >= 10, Parseval exactness."""
+        rng = random.Random(20261221)
+        payload = bytes(range(256))
+        for fast in (False, True):
+            with self.subTest(fast=fast):
+                hdr, body_nibbles, pcm = bytesong.encode_pcm(payload, fast=fast, lofi=True, key="lofi")
+                samples = array("h", pcm)
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                self.assertLessEqual(max(abs(s) for s in samples), 24_000)
+
+                stride, edge = (
+                    (bytesong.N_FAST, bytesong.E_FAST)
+                    if fast
+                    else (bytesong.N_MUSICAL, bytesong.E_MUSICAL)
+                )
+                chord_len, core = (16 if fast else 8), stride - 2 * edge
+                for chord_idx, bass_hz in enumerate(bytesong.LOFI_BASS):
+                    seg_start = bytesong.HEADER_FRAMES + (chord_idx * chord_len) * stride + edge
+                    self.assertGreater(
+                        helpers.goertzel_bin_power(samples[seg_start : seg_start + core], bass_hz),
+                        (3000.0 * core / 2) ** 2,
+                    )
+
+                # Apply +-2 LSB dither and verify margin >= 10.0 + Parseval early-exit exactness
+                dithered = array(
+                    "h", (max(-32768, min(32767, s + rng.randint(-2, 2))) for s in samples)
+                )
+                body_margin = bytesong._min_margin(
+                    dithered,
+                    bytesong.HEADER_FRAMES,
+                    hdr.payload_len * 2,
+                    stride,
+                    edge,
+                    bytesong.LOFI_COEFFS,
+                )
+                self.assertGreaterEqual(body_margin, 10.0)
+                decoded = bytesong._decode_nibbles(
+                    dithered,
+                    bytesong.HEADER_FRAMES,
+                    hdr.payload_len * 2,
+                    stride,
+                    edge,
+                    bytesong.LOFI_COEFFS,
+                )
+                self.assertEqual(decoded, body_nibbles)
+                _, _, recovered = bytesong.decode_pcm(dithered, key="lofi")
+                self.assertEqual(recovered, payload)
+
+    def test_performance_and_envelope(self) -> None:
+        """CHK-05 / AC-01 / AC-09 / AC-14 / AC-15: edges <= 64, peak <= 24k, self round-trip <= 5s."""
+        for total, edge in ((bytesong.N_MUSICAL, bytesong.E_MUSICAL), (bytesong.N_FAST, bytesong.E_FAST)):
+            for lofi, basses in ((False, (0, *bytesong.BASS_FREQS)), (True, bytesong.LOFI_BASS)):
+                for bass_freq in basses:
+                    for note_bytes in bytesong._note_table(total, edge, bass_freq, lofi):
+                        arr = array("h", note_bytes)
+                        if sys.byteorder != "little":
+                            arr.byteswap()
+                        self.assertLessEqual(abs(arr[0]), 64)
+                        self.assertLessEqual(abs(arr[-1]), 64)
+                        self.assertLessEqual(max(abs(s) for s in arr), 24_000)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav, rec = Path(tmp) / "bytesong.wav", Path(tmp) / "recovered.py"
+            t0 = time.perf_counter()
+            self.assertEqual(helpers.run_cli("encode", str(helpers.SOURCE_PATH), "-o", str(wav))[0], 0)
+            self.assertEqual(helpers.run_cli("decode", str(wav), "-o", str(rec))[0], 0)
+            elapsed = time.perf_counter() - t0
+            self.assertEqual(rec.read_bytes(), helpers.SOURCE_PATH.read_bytes())
+            self.assertLessEqual(elapsed, 5.0, f"self round-trip took {elapsed:.3f}s > 5.0s")
+            proc = subprocess.run([sys.executable, str(rec), "--help"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)

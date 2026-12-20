@@ -1,0 +1,223 @@
+"""CLI ergonomics, musical secret postcards, and adversarial input tests."""
+
+from array import array
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+import wave
+
+import bytesong
+
+try:
+    from tests import helpers
+except ImportError:
+    import helpers
+
+
+class TestCLIAdversarial(unittest.TestCase):
+    """Cases 8–16 (verify, inspect, IO/limit/format/truncated/corrupt) + AC-15 CLI."""
+
+    def test_08_verify_ok_and_one_bit_mismatch(self) -> None:
+        """Case 8 (AC-04): verify pass (exit 0) and 1-bit altered original (exit 1)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            orig, alt, wav = Path(tmp) / "a.bin", Path(tmp) / "b.bin", Path(tmp) / "a.wav"
+            orig.write_bytes(b"verify bit-exact acoustic codec!")
+            alt.write_bytes(b"verify bit-exact acoustic codec ")
+            self.assertEqual(helpers.run_cli("encode", str(orig), "-o", str(wav))[0], 0)
+
+            code, stdout, stderr = helpers.run_cli("verify", str(orig), str(wav))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("STATUS     OK (verified)", stdout)
+            self.assertIn("SHA256     ", stdout)
+            helpers.assert_80_cols(self, stdout)
+
+            code, stdout, stderr = helpers.run_cli("verify", str(alt), str(wav))
+            self.assertEqual((code, stdout), (1, ""))
+            self.assertIn("bytesong: error: mismatch:", stderr)
+            self.assertNotIn("Traceback", stderr)
+
+            # Verify --key works on locked WAVs
+            locked_wav = Path(tmp) / "locked.wav"
+            self.assertEqual(
+                helpers.run_cli("encode", str(orig), "-o", str(locked_wav), "--key", "pw")[0], 0
+            )
+            self.assertEqual(helpers.run_cli("verify", str(orig), str(locked_wav))[0], 1)
+            self.assertEqual(
+                helpers.run_cli("verify", str(orig), str(locked_wav), "--key", "pw")[0], 0
+            )
+
+    def test_09_inspect_ascii_roll_and_long_path_ellipsis(self) -> None:
+        """Case 9 (AC-05, AC-13): inspect metadata, --ascii roll, >90-char path <= 80 cols."""
+        with tempfile.TemporaryDirectory() as tmp:
+            deep = Path(tmp) / ("long_segment_" * 5)
+            deep.mkdir()
+            inp = deep / "very_long_input_filename_exceeding_ninety_characters_total.txt"
+            wav = deep / "very_long_output_melody_filename_exceeding_ninety_characters.wav"
+            self.assertGreater(len(str(wav)), 90)
+            inp.write_bytes(b"pentatonic roll preview data 0123456789")
+            code, enc_out, _ = helpers.run_cli("encode", str(inp), "-o", str(wav), "--ascii")
+            self.assertEqual(code, 0)
+            helpers.assert_80_cols(self, enc_out)
+
+            before_mtime = wav.stat().st_mtime_ns
+            code, ins_out, stderr = helpers.run_cli("inspect", str(wav), "--ascii")
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertEqual(wav.stat().st_mtime_ns, before_mtime)
+            self.assertIn("...", ins_out)
+            for label in ("MODE", "ENCODING", "NOTES", "DURATION", "MARGIN", "CRC32", "ROLL"):
+                self.assertIn(label, ins_out)
+            helpers.assert_80_cols(self, ins_out)
+            roll_line = [ln for ln in ins_out.splitlines() if ln.startswith("ROLL")][0]
+            self.assertTrue(set(roll_line[11:]) <= set("._-=+*#%"))
+
+    def test_10_missing_input_and_directory_path(self) -> None:
+        """Case 10: missing file or directory path exits 1 with error: io, no traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "does_not_exist.bin"
+            out = Path(tmp) / "out.wav"
+            for bad in (missing, Path(tmp)):
+                with self.subTest(path=str(bad)):
+                    code, _, stderr = helpers.run_cli("encode", str(bad), "-o", str(out))
+                    self.assertEqual(code, 1)
+                    self.assertIn("bytesong: error: io:", stderr)
+                    self.assertNotIn("Traceback", stderr)
+                    self.assertFalse(out.exists())
+
+    def test_11_oversized_input_rejected_fast(self) -> None:
+        """Case 11 (AC-10): 65,537 B input exits 1 in < 0.2s with error: limit, no .wav."""
+        with tempfile.TemporaryDirectory() as tmp:
+            big, wav = Path(tmp) / "big.bin", Path(tmp) / "big.wav"
+            big.write_bytes(b"A" * (bytesong.MAX_INPUT_BYTES + 1))
+            t0 = time.perf_counter()
+            code, _, stderr = helpers.run_cli("encode", str(big), "-o", str(wav))
+            elapsed = time.perf_counter() - t0
+            self.assertEqual(code, 1)
+            self.assertLess(elapsed, 0.2)
+            self.assertIn("bytesong: error: limit:", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertFalse(wav.exists())
+
+    def test_12_non_wav_garbage_rejected(self) -> None:
+        """Case 12 (AC-07): non-WAV garbage passed to decode exits 1, no output file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            junk, out = Path(tmp) / "junk.wav", Path(tmp) / "out.bin"
+            junk.write_bytes(b"not a valid RIFF wave container at all")
+            code, _, stderr = helpers.run_cli("decode", str(junk), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertFalse(out.exists())
+
+    def test_13_wrong_format_wav_rejected(self) -> None:
+        """Case 13 (AC-07): stereo or 44.1 kHz WAV exits 1 with error: format."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, out = Path(tmp) / "stereo.wav", Path(tmp) / "out.bin"
+            with wave.open(str(bad), "wb") as wf:
+                wf.setparams((2, 2, 44100, 0, "NONE", "not compressed"))
+                wf.writeframes(b"\x00" * 1600)
+            code, _, stderr = helpers.run_cli("decode", str(bad), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertFalse(out.exists())
+
+    def test_14_silence_wav_rejected_fast(self) -> None:
+        """Case 14 (AC-07): silent 16 kHz mono WAV fails fast (< 50 ms) with error: format."""
+        with tempfile.TemporaryDirectory() as tmp:
+            silent_wav, out = Path(tmp) / "silence.wav", Path(tmp) / "out.bin"
+            bytesong.write_wav_pcm(silent_wav, b"\x00\x00" * (bytesong.HEADER_FRAMES + 800))
+            samples = bytesong.read_wav_pcm(silent_wav)
+            t0 = time.perf_counter()
+            with self.assertRaises(bytesong.CodecError) as ctx:
+                bytesong.decode_pcm(samples)
+            self.assertLess(time.perf_counter() - t0, 0.05)
+            self.assertEqual(ctx.exception.category, "format")
+
+            code, _, stderr = helpers.run_cli("decode", str(silent_wav), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertFalse(out.exists())
+
+    def test_15_truncated_wav_leaves_no_partial_output(self) -> None:
+        """Case 15 (AC-07): 20%-truncated bytesong.wav exits 1 with error: truncated."""
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, pcm = bytesong.encode_pcm(b"truncate this melody!" * 15, fast=False)
+            trunc_wav, out = Path(tmp) / "trunc.wav", Path(tmp) / "out.bin"
+            nframes = (len(pcm) // 2) * 4 // 5
+            bytesong.write_wav_pcm(trunc_wav, pcm[: nframes * 2])
+            code, _, stderr = helpers.run_cli("decode", str(trunc_wav), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: truncated:", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertFalse(out.exists())
+
+    def test_16_zeroed_note_crc32_rejected(self) -> None:
+        """Case 16 (AC-07): mid-payload zeroed note fails CRC32 with error: corrupt."""
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, pcm = bytesong.encode_pcm(b"corrupt one note in middle!" * 8, fast=False)
+            samples = array("h", pcm)
+            if sys.byteorder != "little":
+                samples.byteswap()
+            mid = bytesong.HEADER_FRAMES + bytesong.N_MUSICAL * 2
+            for i in range(mid, mid + bytesong.N_MUSICAL):
+                samples[i] = 0
+            if sys.byteorder != "little":
+                samples.byteswap()
+            corrupt_wav, out = Path(tmp) / "corrupt.wav", Path(tmp) / "out.bin"
+            bytesong.write_wav_pcm(corrupt_wav, samples.tobytes())
+            code, _, stderr = helpers.run_cli("decode", str(corrupt_wav), "-o", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: corrupt:", stderr)
+            self.assertFalse(out.exists())
+
+    def test_19_musical_secret_postcards_cli(self) -> None:
+        """AC-15 CLI: -t inline encode, --mood lofi, --key lock, stdout decode, error paths."""
+        msg = "Meet at the rooftop at 9pm!"
+        with tempfile.TemporaryDirectory() as tmp:
+            card = Path(tmp) / "secret.wav"
+            code, enc_out, stderr = helpers.run_cli(
+                "encode", "-t", msg, "--mood", "lofi", "--key", "rooftop", "-o", str(card)
+            )
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("<text> (27 B)", enc_out)
+            self.assertIn("lofi, locked", enc_out)
+            helpers.assert_80_cols(self, enc_out)
+
+            code, ins_out, stderr = helpers.run_cli("inspect", str(card))
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertIn("lofi, locked", ins_out)
+            self.assertIn("MARGIN     ", ins_out)
+            helpers.assert_80_cols(self, ins_out)
+
+            # Missing key -> error: locked
+            code, stdout, stderr = helpers.run_cli("decode", str(card))
+            self.assertEqual((code, stdout), (1, ""))
+            self.assertIn("bytesong: error: locked:", stderr)
+
+            # Wrong key -> error: corrupt
+            code, stdout, stderr = helpers.run_cli("decode", str(card), "--key", "wrong")
+            self.assertEqual((code, stdout), (1, ""))
+            self.assertIn("bytesong: error: corrupt:", stderr)
+
+            # Right key without -o -> exact message on stdout
+            code, stdout, stderr = helpers.run_cli("decode", str(card), "--key", "rooftop")
+            self.assertEqual((code, stderr), (0, ""))
+            self.assertEqual(stdout, f"{msg}\n")
+
+            # Binary non-UTF-8 WAV decoded without -o -> actionable format error
+            bin_in, bin_wav = Path(tmp) / "raw.bin", Path(tmp) / "raw.wav"
+            bin_in.write_bytes(b"\xff\xfe\xfd\x80")
+            self.assertEqual(helpers.run_cli("encode", str(bin_in), "-o", str(bin_wav))[0], 0)
+            code, stdout, stderr = helpers.run_cli("decode", str(bin_wav))
+            self.assertEqual((code, stdout), (1, ""))
+            self.assertIn("bytesong: error: format:", stderr)
+            self.assertIn("-o", stderr)
+
+            # Mutual exclusion: neither input nor -t, or both input and -t
+            code, _, stderr = helpers.run_cli("encode", "-o", str(card))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
+            code, _, stderr = helpers.run_cli("encode", str(bin_in), "-t", "hi", "-o", str(card))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", stderr)
