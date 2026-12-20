@@ -3,7 +3,7 @@
 **Turn any short secret message (`-t`) or local file (`0..64 KB`) into a playable 16-bit mono two-voice pentatonic chiptune `.wav` (`bright` or `lofi` mood, optional `--key` passphrase lock) and recover the exact original bytes bit-for-bit from the PCM waveform—using zero third-party packages.**
 
 - **Event & Discipline:** Code Olympics — Winter Championship 2026, **Sprint** lane (`<= 300` counted lines, standard library only)
-- **Source Footprint:** **`293 / 300`** counted lines in [`bytesong.py`](bytesong.py) (`0` lines over 120 chars; 100% Python 3 standard library)
+- **Source Footprint:** **`294 / 300`** counted lines in [`bytesong.py`](bytesong.py) (`0` lines over 120 chars; 100% Python 3 standard library)
 - **Tests:** `25` offline deterministic `unittest` cases across `5` modular files in [`tests/`](tests/) (free under Sprint rules)
 - **Deep Dive:** Formal wire & DSP spec in [`SPEC.md`](SPEC.md) · Playable samples in [`examples/`](examples/README.md) · History in [`CHANGELOG.md`](CHANGELOG.md)
 
@@ -49,7 +49,7 @@ python3 /tmp/recovered.py --help
 python3 -m unittest discover -s tests -v
 # Optional (if sprint_count.py is available):
 # python3 /path/to/sprint_count.py .
-# Expected: 293  bytesong.py  /  293  TOTAL of 300: inside the limit (5 test files not counted)
+# Expected: 294  bytesong.py  /  294  TOTAL of 300: inside the limit (5 test files not counted)
 ```
 
 ---
@@ -76,7 +76,7 @@ python3 -m unittest discover -s tests -v
 3. **Two-Voice Chiptune (`bright` & `lofi` Moods):** The 32 header notes play solo like a boot chime. Body notes layer an orthogonal 4-chord bass (`I–V–vi–IV` `300, 450, 250, 400 Hz` for `bright`; `i–VI–III–VII` `250, 200, 300, 450 Hz` for `lofi`) advancing every `8` (`--musical`) or `16` (`--fast`) notes. All bass frequencies are exact `50 Hz` multiples strictly below `500 Hz`, adding `0` theoretical crosstalk to the 16 melody bins while keeping peak PCM `<= 20,200 / 32,767` (zero clipping).
 4. **Fixed-Scale, Fixed-Tempo Header Rule:** The 16-byte header (`>2sBBIII`, `32` nibbles) is *always* encoded in solo `bright` at `N_FAST = 352` samples (`0.704 s`). `decode` reads those 32 notes first, checks magic `"BS"` and `hdr_crc8`, and auto-detects tempo, compression, mood, and lock status before touching the body.
 5. **Passphrase Lock (`--key`, `FLAG_LOCKED = 0x08`):** Prepends an 8-byte random salt (`os.urandom(8)`) and XORs the compressed/raw payload with a `PBKDF2-HMAC-SHA256` (`50,000` iterations) + counter SHA-256 keystream. Missing keys fail fast after the header (`error: locked`); wrong keys fail `zlib` or `CRC32` (`error: corrupt`).
-6. **Parseval-Accelerated Goertzel + Live `MARGIN`:** Instead of an FFT or `NumPy`, Goertzel's 2-tap recurrence (`s0 = x + coeff * s1 - s2`) scans the 16 known bins and stops early once a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the Parseval single-bin bound). `inspect` runs the full 16-bin scan on the header + first 64 body notes to print the live measured `MARGIN`.
+6. **Parseval-Accelerated Goertzel + Live `MARGIN`:** Instead of an FFT or `NumPy`, Goertzel's 2-tap recurrence (`s0 = x + coeff * s1 - s2`) probes the steady `320`-sample interior slice and stops early once a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the Parseval single-bin bound), falling back to the full `640`-sample `--musical` window if no bin clears the threshold. `inspect` runs the full 16-bin scan on the header + first 64 body notes to print the live measured `MARGIN`.
 7. **Defense Against Hostile `.wav` Inputs:** Pre-allocation WAV header checks, `zlib.decompressobj().decompress(payload, orig_len + 1)` zip-bomb bounding (`65,537 B` RAM cap), and atomic memory-first file writes (zero corrupt partial output files on error).
 
 ![Measured note envelope and 16-bin Goertzel spectrum](assets/envelope_spectrum.svg)
@@ -87,9 +87,9 @@ python3 -m unittest discover -s tests -v
 
 | Check | Result (Python `3.14.4`, stdlib only) |
 |---|---|
-| Sprint line count (`bytesong.py`) | **`293 / 300`** counted lines, `0` lines `> 120` chars, `100%` stdlib imports, Python `3.10` syntax verified |
-| Modular test suite (`tests/`, `5` free files) | **25/25 PASS** (framing, acoustic bright + lofi `±2` dither, CLI/adversarial, Sprint budget) |
-| Self-encode + self-decode (`bytesong.py`, `22,275 B` → `7,493 B` zlib) | **`~3.4 s`** (`--musical`), bit-for-bit identical `SHA-256`, `recovered.py --help` exits `0` |
+| Sprint line count (`bytesong.py`) | **`294 / 300`** counted lines, `0` lines `> 120` chars, `100%` stdlib imports, Python `3.10` syntax verified |
+| Modular test suite (`tests/`, `5` free files) | **25/25 PASS** in `~8.9 s` (framing, acoustic bright + lofi `±2` dither, CLI/adversarial, Sprint budget) |
+| Self-encode + self-decode (`bytesong.py`, `22,349 B` → `7,523 B` zlib) | **`~1.8–3.0 s`** (`--musical`), bit-for-bit identical `SHA-256`, `recovered.py --help` exits `0` |
 | Goertzel winner / runner-up bin ratio (bright & lofi + `±2` dither) | **`69.4 : 1`** (`--musical` body), **`20.8 : 1`** (`--fast` body), **`21.4 : 1`** (header) |
 | Click-free note boundaries & headroom | Every note edge = `0` (`<= 64`); peak PCM `<= 20,200 / 32,767` (test cap `24,000`) |
 
@@ -105,7 +105,7 @@ python3 -m unittest discover -s tests -v
 ## Repository Layout
 
 ```text
-bytesong.py               # Complete 293-line stdlib acoustic codec & CLI
+bytesong.py               # Complete 294-line stdlib acoustic codec & CLI
 README.md                 # Quick start, architecture, measured results, and limits
 SPEC.md                   # Wire format, frequency/chord tables, Goertzel/Parseval math
 CHANGELOG.md              # Version history (v1.0 -> v1.3)

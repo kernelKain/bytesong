@@ -74,7 +74,7 @@ for sample in x:
 power(f) = s1*s1 + s2*s2 - coeff*s1*s2
 ```
 
-By Parseval's theorem, a real single-bin Goertzel energy is bounded above by `0.5 * M * sum(x^2)`. During `decode`, the scanner stops early as soon as a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the theoretical single-bin maximum), where no other bin can win. Exhaustive checks across all `16 × 4` bright and lo-fi note/chord combinations (and solo header) confirm the true bin clears this threshold cleanly while every wrong bin remains far below it.
+By Parseval's theorem, a real single-bin Goertzel energy is bounded above by `0.5 * M * sum(x^2)`. During `decode`, the scanner probes the first `320` samples of each note's unwindowed steady center and stops early as soon as a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the theoretical single-bin maximum), falling back to the full `640`-sample `--musical` slice if no bin clears the bound. Exhaustive checks across all `272` bright, lo-fi, and header note/chord configurations confirm the true bin clears this threshold by `>= 1.46×` while every wrong bin remains `<= 7.7%` of it.
 
 ---
 

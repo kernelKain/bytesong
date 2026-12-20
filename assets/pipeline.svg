@@ -21,7 +21,7 @@
     </marker>
   </defs>
   <rect class="bg" width="920" height="290" rx="12"/>
-  <text x="24" y="30" class="hdr">bytesong — Zero-Dependency Acoustic File Codec Pipeline (293 Lines, Python 3 Stdlib)</text>
+  <text x="24" y="30" class="hdr">bytesong — Zero-Dependency Acoustic File Codec Pipeline (294 Lines, Python 3 Stdlib)</text>
 
   <!-- Encode row -->
   <text x="24" y="54" class="tag">ENCODE PATH</text>

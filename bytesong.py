@@ -223,11 +223,14 @@ def goertzel_powers(segment: list[int], stop_at: float = 0.0, coeffs=GOERTZEL_CO
 
 def _decode_nibbles(samples: array, start: int, count: int, stride: int, edge: int, coeffs=GOERTZEL_COEFFS):
     """Decode `count` 4-bit nibbles via argmax Goertzel over each note's steady center."""
-    core, scale, nibbles = stride - 2 * edge, 0.30 * (stride - 2 * edge), []
+    core, probe, nibbles = stride - 2 * edge, min(stride - 2 * edge, N_FAST - 2 * E_FAST), []
     for idx in range(count):
-        seg_start = start + idx * stride + edge
-        seg = samples[seg_start : seg_start + core].tolist()
-        powers = goertzel_powers(seg, scale * _SUMPROD(seg, seg), coeffs)
+        s0 = start + idx * stride + edge
+        seg = samples[s0 : s0 + probe].tolist()
+        thresh = 0.30 * probe * _SUMPROD(seg, seg)
+        powers = goertzel_powers(seg, thresh, coeffs)
+        if probe < core and powers[-1] <= thresh:
+            powers = goertzel_powers(samples[s0 : s0 + core].tolist(), 0.0, coeffs)
         nibbles.append(max(range(len(powers)), key=powers.__getitem__))
     return nibbles
 
@@ -256,8 +259,7 @@ def decode_pcm(samples: array, inspect_only: bool = False, key: str | None = Non
     coeffs, body_count = (LOFI_COEFFS if header.lofi else GOERTZEL_COEFFS), header.payload_len * 2
     expected = HEADER_FRAMES + body_count * stride
     if len(samples) != expected:
-        cat = "truncated" if len(samples) < expected else "format"
-        raise CodecError(cat, f"WAV frame count {len(samples)} does not match expected {expected}")
+        raise CodecError("truncated" if len(samples) < expected else "format", f"frames {len(samples)} != {expected}")
     if inspect_only:
         return header, _decode_nibbles(samples, HEADER_FRAMES, min(64, body_count), stride, edge, coeffs), b""
     if header.locked and not key:
@@ -375,8 +377,7 @@ def _cmd_inspect(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     """Build POSIX subcommand CLI grammar for encode, decode, verify, and inspect."""
-    desc = "Encode files or messages (0..64 KB) into playable pentatonic .wav melodies."
-    parser = argparse.ArgumentParser(prog="bytesong", description=desc)
+    parser = argparse.ArgumentParser(prog="bytesong", description="Encode files or text into pentatonic .wav melodies.")
     sub = parser.add_subparsers(dest="command", required=True)
     p_enc = sub.add_parser("encode", help="encode a file or -t text into a pentatonic .wav melody")
     p_enc.add_argument("input", nargs="?", type=Path, help="input file path (0..64 KB)")
