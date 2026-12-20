@@ -1,7 +1,11 @@
 """CLI ergonomics, musical secret postcards, and adversarial input tests."""
 
 from array import array
+import contextlib
+import io
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -366,3 +370,137 @@ class TestCLIAdversarial(unittest.TestCase):
         code, stdout, stderr = helpers.run_cli("decode", str(secret_wav), "--key", "rooftop")
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(stdout, "Meet at the rooftop at 9pm!\n")
+
+        # Verify v1.5 8bit & synth committed examples + AC-21 no-args exit 2
+        for wav_name, mood, expected_msg in (
+            ("arcade_8bit.wav", "8bit", "PLAYER 1 READY: insert coin at midnight!\n"),
+            ("dream_synth.wav", "synth", "Midnight skyline, 50 Hz synth grid locked.\n"),
+        ):
+            with self.subTest(example=wav_name):
+                wav_path = ex_dir / wav_name
+                code, ins_out, stderr = helpers.run_cli("inspect", str(wav_path))
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertIn(f", {mood}, open", ins_out)
+                self.assertIn("MARGIN     ", ins_out)
+                helpers.assert_80_cols(self, ins_out)
+                code, dec_out, stderr = helpers.run_cli("decode", str(wav_path))
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertEqual(dec_out, expected_msg)
+
+        p_noargs = subprocess.run(
+            [sys.executable, str(helpers.SOURCE_PATH)], capture_output=True, text=True
+        )
+        self.assertEqual(p_noargs.returncode, 2)
+        self.assertIn("usage: bytesong", p_noargs.stderr)
+
+    def test_25_ansi_cards_and_no_color_suppression(self) -> None:
+        """AC-20 (S-08): UTF-8 TTY renders <=80-col 24-bit ANSI mood cards; --ascii/NO_COLOR/pipes strip ANSI."""
+        ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+        class FakeTTY(io.StringIO):
+            encoding = "utf-8"
+
+            def isatty(self) -> bool:
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for mood, (_, _, _, _, rgb) in bytesong.MOODS.items():
+                wav = Path(tmp) / f"{mood}.wav"
+                tty_out = FakeTTY()
+                with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(tty_out):
+                    os.environ.pop("NO_COLOR", None)
+                    code = bytesong.main(["encode", "-t", f"card {mood}", "--mood", mood, "-o", str(wav)])
+                self.assertEqual(code, 0)
+                rendered = tty_out.getvalue()
+                self.assertIn(f"\x1b[38;2;{rgb}m", rendered)
+                self.assertIn(f"╭─ bytesong · encode · {mood}", rendered)
+                for line in rendered.splitlines():
+                    self.assertLessEqual(len(ansi_re.sub("", line)), 80)
+
+            wav = Path(tmp) / "synth.wav"
+            for flags, env_patch in ((["--ascii"], {}), ([], {"NO_COLOR": "1"})):
+                tty_plain = FakeTTY()
+                with mock.patch.dict(os.environ, env_patch), contextlib.redirect_stdout(tty_plain):
+                    code = bytesong.main(["inspect", str(wav), *flags])
+                self.assertEqual(code, 0)
+                self.assertIsNone(ansi_re.search(tty_plain.getvalue()))
+                helpers.assert_80_cols(self, tty_plain.getvalue())
+
+    def test_26_play_beat_visualizer_and_encode_play(self) -> None:
+        """AC-20 (S-08): play & encode --play handle non-TTY, absent player, OS player + Ctrl+C, --no-audio."""
+        ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+        class FakeTTY(io.StringIO):
+            encoding = "utf-8"
+
+            def isatty(self) -> bool:
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "beat.wav"
+            # Non-TTY encode --play -> zero ANSI, <= 80 cols, ASCII beat deck snapshot
+            code, out, err = helpers.run_cli(
+                "encode", "-t", "Live Beat!", "--mood", "synth", "-o", str(wav), "--play"
+            )
+            self.assertEqual((code, err), (0, ""))
+            self.assertIsNone(ansi_re.search(out))
+            self.assertIn("bytesong play | synth (musical) |", out)
+            self.assertIn("SPEC  ", out)
+            self.assertIn("PROG  [", out)
+            helpers.assert_80_cols(self, out)
+
+            # Mocked TTY play with absent OS player -> graceful [silent] fallback + cursor hide/restore
+            tty_silent = FakeTTY()
+            ticks = iter([0.0, 0.0, 0.5, 1.0, 10.0])
+            with mock.patch.dict(os.environ, {}, clear=False), \
+                 mock.patch("shutil.which", return_value=None), \
+                 mock.patch("time.monotonic", side_effect=lambda: next(ticks)), \
+                 mock.patch("time.sleep", return_value=None), \
+                 contextlib.redirect_stdout(tty_silent):
+                os.environ.pop("NO_COLOR", None)
+                code = bytesong.main(["play", str(wav)])
+            self.assertEqual(code, 0)
+            ptxt = tty_silent.getvalue()
+            self.assertIn("\x1b[?25l", ptxt)
+            self.assertIn("\x1b[?25h", ptxt)
+            self.assertIn("\x1b[4A", ptxt)
+            self.assertIn("[silent]", ptxt)
+            for line in ptxt.splitlines():
+                self.assertLessEqual(len(ansi_re.sub("", line)), 80)
+
+            # Mocked TTY play with spawned player + KeyboardInterrupt -> terminates player & restores cursor
+            fake_proc = mock.Mock()
+            fake_proc.poll.return_value = None
+            tty_audio = FakeTTY()
+            with mock.patch.dict(os.environ, {}, clear=False), \
+                 mock.patch("shutil.which", side_effect=lambda c: "/usr/bin/aplay" if c == "aplay" else None), \
+                 mock.patch("subprocess.Popen", return_value=fake_proc) as m_popen, \
+                 mock.patch("time.monotonic", return_value=0.0), \
+                 mock.patch("time.sleep", side_effect=KeyboardInterrupt), \
+                 contextlib.redirect_stdout(tty_audio):
+                os.environ.pop("NO_COLOR", None)
+                code = bytesong.main(["play", str(wav)])
+            self.assertEqual(code, 0)
+            self.assertEqual(m_popen.call_count, 1)
+            self.assertIn("[audio]", tty_audio.getvalue())
+            self.assertIn("\x1b[?25h", tty_audio.getvalue())
+            fake_proc.terminate.assert_called_once()
+
+            # --no-audio skips subprocess spawn even when OS player exists
+            tty_na = FakeTTY()
+            ticks2 = iter([0.0, 10.0])
+            with mock.patch("shutil.which", return_value="/usr/bin/aplay"), \
+                 mock.patch("subprocess.Popen") as m_popen2, \
+                 mock.patch("time.monotonic", side_effect=lambda: next(ticks2)), \
+                 contextlib.redirect_stdout(tty_na):
+                code = bytesong.main(["play", str(wav), "--no-audio"])
+            self.assertEqual(code, 0)
+            m_popen2.assert_not_called()
+
+            # Corrupt WAV passed to play exits 1 with typed error and zero traceback
+            bad = Path(tmp) / "bad.wav"
+            bad.write_bytes(b"not a wav")
+            code, _, err = helpers.run_cli("play", str(bad))
+            self.assertEqual(code, 1)
+            self.assertIn("bytesong: error: format:", err)
+            self.assertNotIn("Traceback", err)

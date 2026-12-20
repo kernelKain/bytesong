@@ -2,6 +2,11 @@
 
 All notable changes to `bytesong` during the Code Olympics — Winter Championship 2026 (Sprint lane) build window.
 
+## v1.5 — 2026-12-21
+- **4 Orthogonal Audio Moods + `100 Hz` Rhythmic Kick (`v1`/`v2` Header):** Refactored scales into table-driven `MOODS` and added `8bit` (NES odd harmonics `0.10*sin(3w) + 0.05*sin(5w)` + walking bass + beat-1/3 `100 Hz` kick) and `synth` (`50 Hz`-grid scale + sub-bass + beat-1 `100 Hz` kick, `100.0:1` margin in both `--musical` and `--fast`) using backward-compatible `VERSION = 2` (`v1` `examples/*.wav` stay 100% compatible).
+- **100%-Stdlib ANSI Mood Cards & Live 20 FPS Beat Visualizer (`play` / `encode --play`):** Added 78-col mood-tinted 24-bit ANSI boxed cards on UTF-8 TTYs (automatically emitting zero ANSI escape codes on pipes, `--ascii`, or `NO_COLOR=1`) and `play <wav>` / `encode --play` rendering a real-time 16-bar Goertzel spectrum, winning Hz, chord bass, beat pulse, and progress bar synced to optional OS audio playback (`afplay`/`pw-play`/`aplay`/`ffplay`, `[silent]` fallback) inside **`295 / 300`** counted lines (`0` width penalties).
+- **Expanded `0`-Line Verification & Examples (`33/33` tests):** Upgraded Parseval proof to all `784` mood/tempo/chord/kick configs (with `100 Hz` kick verification), expanded `±2..±512` LSB noise sweep across all 4 moods, added ANSI/`NO_COLOR` and `play`/`encode --play` tests, and added playable `examples/arcade_8bit.wav` and `examples/dream_synth.wav`.
+
 ## v1.4 — 2026-12-21
 - **UNIX Pipe & Silent Passphrase Ergonomics:** Added raw `stdin` input (`encode -` / `verify -`, bounded at `65,537 B` with `<stdin>` Swiss display label) and silent stdlib `getpass.getpass` prompting (`--key -`, rejecting empty passphrases with `error: locked`) while trimming `bytesong.py` from `294` → **`292 / 300`** counted lines and adding standalone DSP/security *why*-comments.
 - **Expanded `0`-Line Verification Suite (`30/30` tests):** Added `±2..±512` LSB noise-tolerance sweep (wiping up to 10 LSBs per sample), permanent exhaustive 272-config Parseval proof, real OS subprocess CLI (`exit 0/1/2`), committed `examples/*.wav` verification, `encode -`/`--key -` tests, Python `3.10` AST checks across all `tests/*.py`, and fixed a `6.25%` `--fast` bass-measurement test flake.

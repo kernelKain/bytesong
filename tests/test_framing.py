@@ -142,3 +142,33 @@ class TestFraming(unittest.TestCase):
         self.assertEqual(ctx.exception.category, "corrupt")
 
         self.assertEqual(bytesong.unpack_payload(unpacked, pay1, key="rooftop"), msg)
+
+    def test_v2_mood_header_encoding_and_v1_compat(self) -> None:
+        """AC-19 framing: v1 encodes bright/lofi, v2 encodes 8bit/synth, ver 3 rejected."""
+        for mood, exp_ver, exp_mbit in (
+            ("bright", 1, 0),
+            ("lofi", 1, 1),
+            ("8bit", 2, 0),
+            ("synth", 2, 1),
+        ):
+            with self.subTest(mood=mood):
+                hdr, hdr_bytes, pay = bytesong.pack_frame(b"mood framing test", mood=mood)
+                self.assertEqual(hdr_bytes[2] >> 4, exp_ver)
+                self.assertEqual(bool(hdr_bytes[2] & bytesong.FLAG_LOFI), bool(exp_mbit))
+                unpacked = bytesong.unpack_header(hdr_bytes)
+                self.assertEqual(unpacked, hdr)
+                self.assertEqual(unpacked.mood, mood)
+                self.assertEqual(unpacked.lofi, mood == "lofi")
+                self.assertEqual(bytesong.unpack_payload(unpacked, pay), b"mood framing test")
+
+        # Unsupported version 3 with valid recomputed hdr_crc8 must still fail with error: format
+        vflags_v3 = 3 << 4
+        crc8_v3 = zlib.crc32(b"BS" + bytes([vflags_v3]) + struct.pack(">III", 0, 0, 0)) & 0xFF
+        bad_v3 = struct.pack(bytesong.HEADER_FMT, b"BS", vflags_v3, crc8_v3, 0, 0, 0)
+        with self.assertRaises(bytesong.CodecError) as ctx:
+            bytesong.unpack_header(bad_v3)
+        self.assertEqual(ctx.exception.category, "format")
+
+        with self.assertRaises(bytesong.CodecError) as ctx:
+            bytesong.pack_frame(b"bad mood", mood="unknown")
+        self.assertEqual(ctx.exception.category, "format")

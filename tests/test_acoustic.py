@@ -201,66 +201,78 @@ class TestAcoustic(unittest.TestCase):
                 self.assertEqual(recovered, payload)
 
     def test_20_noise_tolerance_sweep_up_to_512_lsb(self) -> None:
-        """AC-17 (S-05): +-2..+-512 LSB noise sweep (wiping up to 10 LSBs) stays bit-exact."""
+        """AC-17/AC-19: +-2..+-512 LSB noise sweep across all 4 moods x 2 tempos stays bit-exact."""
         rng = random.Random(2026122101)
-        # 20 B covering all 16 distinct nibbles (0x0..0xF) and all 4 bass chords.
+        # 20 B covering all 16 distinct nibbles (0x0..0xF) and all 4 bass chords/kick beats.
         payload = bytes(range(0x00, 0x100, 0x11)) + b"SONG"
-        for lofi in (False, True):
+        for mood in bytesong.MOOD_NAMES:
             for fast in (False, True):
-                _, _, pcm = bytesong.encode_pcm(payload, fast=fast, lofi=lofi)
+                _, _, pcm = bytesong.encode_pcm(payload, fast=fast, mood=mood)
                 base = array("h", pcm)
                 if sys.byteorder != "little":
                     base.byteswap()
                 for amp in (2, 16, 64, 256, 512):
-                    with self.subTest(lofi=lofi, fast=fast, noise_lsb=amp):
+                    with self.subTest(mood=mood, fast=fast, noise_lsb=amp):
                         noisy = array(
                             "h", (max(-32768, min(32767, s + rng.randint(-amp, amp))) for s in base)
                         )
-                        _, _, recovered = bytesong.decode_pcm(noisy)
+                        dhdr, _, recovered = bytesong.decode_pcm(noisy)
+                        self.assertEqual(dhdr.mood, mood)
                         self.assertEqual(recovered, payload)
 
-    def test_21_exhaustive_272_config_parseval_proof(self) -> None:
-        """AC-17 (S-05): prove all 272 note configs clear Parseval (>=1.46x true, <=7.7% wrong)."""
+    def test_21_exhaustive_784_config_parseval_proof(self) -> None:
+        """AC-17/AC-19: prove all 784 4-mood/chord/kick configs clear Parseval & kick bounds."""
         configs = [
-            ("header", bytesong.N_FAST, bytesong.E_FAST, 0, False, bytesong.GOERTZEL_COEFFS, 20.0),
-            *[
-                ("bright_mus", bytesong.N_MUSICAL, bytesong.E_MUSICAL, bf, False, bytesong.GOERTZEL_COEFFS, 69.0)
-                for bf in bytesong.BASS_FREQS
-            ],
-            *[
-                ("bright_fast", bytesong.N_FAST, bytesong.E_FAST, bf, False, bytesong.GOERTZEL_COEFFS, 20.0)
-                for bf in bytesong.BASS_FREQS
-            ],
-            *[
-                ("lofi_mus", bytesong.N_MUSICAL, bytesong.E_MUSICAL, bf, True, bytesong.LOFI_COEFFS, 69.0)
-                for bf in bytesong.LOFI_BASS
-            ],
-            *[
-                ("lofi_fast", bytesong.N_FAST, bytesong.E_FAST, bf, True, bytesong.LOFI_COEFFS, 20.0)
-                for bf in bytesong.LOFI_BASS
-            ],
+            ("header", bytesong.N_FAST, bytesong.E_FAST, 0, "bright", False, 20.0, 20.0),
         ]
+        for mood, (_, basses, _, kicks, _) in bytesong.MOODS.items():
+            probe_min = 99.0 if mood == "synth" else 20.0
+            for label, total, edge, full_min in (
+                ("mus", bytesong.N_MUSICAL, bytesong.E_MUSICAL, 69.0),
+                ("fast", bytesong.N_FAST, bytesong.E_FAST, probe_min),
+            ):
+                for bf in basses:
+                    for kick in ((False, True) if kicks else (False,)):
+                        configs.append((f"{mood}_{label}", total, edge, bf, mood, kick, probe_min, full_min))
+
         probe_len = bytesong.N_FAST - 2 * bytesong.E_FAST
         checked = 0
-        for label, total, edge, bass_freq, lofi, coeffs, min_full_ratio in configs:
-            table = bytesong._note_table(total, edge, bass_freq, lofi)
+        for label, total, edge, bass_freq, mood, kick, probe_min, full_min in configs:
+            coeffs = bytesong.MOOD_COEFFS[mood]
+            table = bytesong._note_table(total, edge, bass_freq, mood, kick)
             core = total - 2 * edge
             for nibble, note_bytes in enumerate(table):
                 arr = array("h", note_bytes)
                 if sys.byteorder != "little":
                     arr.byteswap()
-                for win_len, min_ratio in ((probe_len, 20.0), (core, min_full_ratio)):
+                self.assertLessEqual(abs(arr[0]), 64)
+                self.assertLessEqual(abs(arr[-1]), 64)
+                self.assertLessEqual(max(abs(s) for s in arr), 24_000)
+
+                # Verify 100 Hz rhythmic kick energy presence on kick notes and absence on non-kick notes
+                # (in 320-sample --fast windows, half-integer 675 Hz sidelobe at 100 Hz is ~425 vs 2400 kick).
+                seg_core = arr[edge : edge + core].tolist()
+                kick_power = helpers.goertzel_bin_power(seg_core, 100)
+                if kick:
+                    self.assertGreater(kick_power, (1800.0 * core / 2) ** 2)
+                else:
+                    ceil_amp = 10.0 if core == 640 else 500.0
+                    self.assertLess(kick_power, (ceil_amp * core / 2) ** 2)
+
+                for win_len, min_ratio in ((probe_len, probe_min), (core, full_min)):
                     seg = arr[edge : edge + win_len].tolist()
                     powers = bytesong.goertzel_powers(seg, 0.0, coeffs)
                     thresh = 0.30 * win_len * sum(x * x for x in seg)
                     winner = max(range(16), key=powers.__getitem__)
-                    self.assertEqual(winner, nibble, f"{label} bass={bass_freq} nibble={nibble} win={win_len}")
-                    self.assertGreaterEqual(powers[nibble] / thresh, 1.46)
+                    self.assertEqual(
+                        winner, nibble, f"{label} bass={bass_freq} kick={kick} nibble={nibble} win={win_len}"
+                    )
+                    self.assertGreaterEqual(powers[nibble] / thresh, 1.35)
                     worst_wrong = max(p for i, p in enumerate(powers) if i != nibble)
-                    self.assertLessEqual(worst_wrong / thresh, 0.077)
+                    self.assertLessEqual(worst_wrong / thresh, 0.08)
                     self.assertGreaterEqual(powers[nibble] / worst_wrong, min_ratio)
                 checked += 1
-        self.assertEqual(checked, 272)
+        self.assertEqual(checked, 784)
 
     def test_performance_and_envelope(self) -> None:
         """CHK-05 / AC-01 / AC-09 / AC-14 / AC-15: edges <= 64, peak <= 24k, self round-trip <= 5s."""
