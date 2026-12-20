@@ -444,7 +444,7 @@ class TestCLIAdversarial(unittest.TestCase):
             )
             self.assertEqual((code, err), (0, ""))
             self.assertIsNone(ansi_re.search(out))
-            self.assertIn("bytesong play | synth (musical) |", out)
+            self.assertIn("bytesong play | synth (slow) |", out)
             self.assertIn("SPEC  ", out)
             self.assertIn("PROG  [", out)
             helpers.assert_80_cols(self, out)

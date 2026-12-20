@@ -161,12 +161,12 @@ class TestFraming(unittest.TestCase):
                 self.assertEqual(unpacked.lofi, mood == "lofi")
                 self.assertEqual(bytesong.unpack_payload(unpacked, pay), b"mood framing test")
 
-        # Unsupported version 3 with valid recomputed hdr_crc8 must still fail with error: format
-        vflags_v3 = 3 << 4
-        crc8_v3 = zlib.crc32(b"BS" + bytes([vflags_v3]) + struct.pack(">III", 0, 0, 0)) & 0xFF
-        bad_v3 = struct.pack(bytesong.HEADER_FMT, b"BS", vflags_v3, crc8_v3, 0, 0, 0)
+        # Unsupported version 5 with valid recomputed hdr_crc8 must still fail with error: format
+        vflags_v5 = 5 << 4
+        crc8_v5 = zlib.crc32(b"BS" + bytes([vflags_v5]) + struct.pack(">III", 0, 0, 0)) & 0xFF
+        bad_v5 = struct.pack(bytesong.HEADER_FMT, b"BS", vflags_v5, crc8_v5, 0, 0, 0)
         with self.assertRaises(bytesong.CodecError) as ctx:
-            bytesong.unpack_header(bad_v3)
+            bytesong.unpack_header(bad_v5)
         self.assertEqual(ctx.exception.category, "format")
 
         with self.assertRaises(bytesong.CodecError) as ctx:
