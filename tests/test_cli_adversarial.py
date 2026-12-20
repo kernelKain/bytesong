@@ -371,15 +371,20 @@ class TestCLIAdversarial(unittest.TestCase):
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(stdout, "Meet at the rooftop at 9pm!\n")
 
-        # Verify v1.5 8bit & synth committed examples + AC-21 no-args exit 2
-        for wav_name, mood, expected_msg in (
-            ("arcade_8bit.wav", "8bit", "PLAYER 1 READY: insert coin at midnight!\n"),
-            ("dream_synth.wav", "synth", "Midnight skyline, 50 Hz synth grid locked.\n"),
+        # Verify v1.5 & v1.6 committed examples + AC-21 no-args exit 2
+        for wav_name, mood, tempo, expected_msg in (
+            ("arcade_8bit.wav", "8bit", "musical", "PLAYER 1 READY: insert coin at midnight!\n"),
+            ("dream_synth.wav", "synth", "musical", "Midnight skyline, 50 Hz synth grid locked.\n"),
+            ("musicbox_bright.wav", "bright", "slow", "Bright chimes sparkle in dawn light.\n"),
+            ("chill_lofi_rain.wav", "lofi", "slow", "Rain on the rooftop glass, warm lo-fi tea [2026]\n"),
+            ("arcade_boss_8bit.wav", "8bit", "slow", "PLAYER 1 READY! Defeat the 8-bit pixel boss!\n"),
+            ("midnight_synthwave.wav", "synth", "slow", "Neon highway glows under violet skies!\n"),
         ):
             with self.subTest(example=wav_name):
                 wav_path = ex_dir / wav_name
                 code, ins_out, stderr = helpers.run_cli("inspect", str(wav_path))
                 self.assertEqual((code, stderr), (0, ""))
+                self.assertIn(f"{tempo} (", ins_out)
                 self.assertIn(f", {mood}, open", ins_out)
                 self.assertIn("MARGIN     ", ins_out)
                 helpers.assert_80_cols(self, ins_out)
@@ -504,3 +509,98 @@ class TestCLIAdversarial(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("bytesong: error: format:", err)
             self.assertNotIn("Traceback", err)
+
+    def test_29_short_aliases_optional_output_demo_jukebox_and_drum_pads(self) -> None:
+        """AC-23 (S-11): e/d/v/i/p aliases, optional -o defaults, demo jukebox, gradient EQ & drum pads."""
+        ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+        class FakeTTY(io.StringIO):
+            encoding = "utf-8"
+
+            def isatty(self) -> bool:
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                # `e -t` without -o -> postcard.wav (--slow default), then d / i / p aliases
+                code, out, err = helpers.run_cli("e", "-t", "Short alias postcard!", "--mood", "lofi")
+                self.assertEqual((code, err), (0, ""))
+                self.assertTrue(Path("postcard.wav").exists())
+                self.assertIn("slow (150 ms/note), lofi", out)
+
+                code, out, err = helpers.run_cli("d", "postcard.wav")
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(out, "Short alias postcard!\n")
+
+                code, out, err = helpers.run_cli("i", "postcard.wav")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("ACTION     inspect", out)
+
+                code, out, err = helpers.run_cli("p", "postcard.wav", "--no-audio")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIsNone(ansi_re.search(out))
+                self.assertIn("BEAT  ", out)
+                self.assertIn("GROOVE ", out)
+                self.assertIn("dna p", out)
+                helpers.assert_80_cols(self, out)
+
+                # `e <file>` without -o -> <stem>.wav, plus `v` alias
+                Path("note.txt").write_text("Stem default test!", encoding="utf-8")
+                code, _, err = helpers.run_cli("e", "note.txt")
+                self.assertEqual((code, err), (0, ""))
+                self.assertTrue(Path("note.wav").exists())
+                code, out, err = helpers.run_cli("v", "note.txt", "note.wav")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("OK (verified)", out)
+
+                # Mocked UTF-8 TTY visual deck: 24-bit gradient EQ + live [KICK]/[SNARE]/[HAT] pads
+                tty_v = FakeTTY()
+                ticks = iter([0.0, 0.72, 0.87, 1.02, 1.17, 1.32, 99.0])
+                with mock.patch.dict(os.environ, {}, clear=False), \
+                     mock.patch("shutil.which", return_value=None), \
+                     mock.patch("time.monotonic", side_effect=lambda: next(ticks)), \
+                     mock.patch("time.sleep", return_value=None), \
+                     contextlib.redirect_stdout(tty_v):
+                    os.environ.pop("NO_COLOR", None)
+                    self.assertEqual(bytesong.main(["p", "postcard.wav"]), 0)
+                vis = tty_v.getvalue()
+                self.assertIn("\x1b[5A", vis)
+                self.assertIn("\x1b[38;2;250;204;21m", vis)
+                self.assertIn("\x1b[38;2;251;146;60m", vis)
+                plain = ansi_re.sub("", vis)
+                self.assertIn("[KICK]", plain)
+                self.assertTrue("[SNARE]" in plain or "[HAT]" in plain)
+                for line in plain.splitlines():
+                    self.assertLessEqual(len(line), 80)
+            finally:
+                os.chdir(old_cwd)
+
+        # `demo` jukebox: non-TTY menu, number pick, substring pick, missing error, mocked TTY prompt
+        code, out, err = helpers.run_cli("demo")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIsNone(ansi_re.search(out))
+        self.assertIn("bytesong demo", out)
+        self.assertIn("chill_lofi_rain.wav", out)
+        self.assertIn("midnight_synthwave.wav", out)
+        helpers.assert_80_cols(self, out)
+
+        code, out, err = helpers.run_cli("demo", "1", "--no-audio")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("bytesong play", out)
+
+        code, out, err = helpers.run_cli("demo", "chill", "--no-audio")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("lofi (slow)", out)
+
+        code, _, err = helpers.run_cli("demo", "nonexistent_track")
+        self.assertEqual(code, 1)
+        self.assertIn("bytesong: error: io:", err)
+        self.assertNotIn("Traceback", err)
+
+        tty_in, tty_out = FakeTTY(), FakeTTY()
+        with mock.patch("sys.stdin", tty_in), mock.patch("builtins.input", return_value=""), \
+             contextlib.redirect_stdout(tty_out):
+            self.assertEqual(bytesong.main(["demo", "--no-audio"]), 0)
+        self.assertIn("bytesong demo", tty_out.getvalue())

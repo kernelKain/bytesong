@@ -297,3 +297,75 @@ class TestAcoustic(unittest.TestCase):
             self.assertLessEqual(elapsed, 5.0, f"self round-trip took {elapsed:.3f}s > 5.0s")
             proc = subprocess.run([sys.executable, str(rec), "--help"], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_27_slow_mode_noise_sweep_and_musical_dna(self) -> None:
+        """AC-22: 4-mood --slow +-512 LSB noise sweep, distinct CRC32 DNA, chord transposition."""
+        rng = random.Random(2026122109)
+        payload = b"The quick brown fox jumps over 13 lazy dogs! 0123456789"
+        for mood in bytesong.MOOD_NAMES:
+            hdr, orig_nibs, pcm = bytesong.encode_pcm(payload, mood=mood, slow=True)
+            self.assertTrue(hdr.slow)
+            base = array("h", pcm)
+            if sys.byteorder != "little":
+                base.byteswap()
+            # Raw decoded body nibbles must reflect chord-following shift (differing from raw nibbles)
+            raw_nibs = bytesong._decode_nibbles(
+                base, bytesong.HEADER_FRAMES, len(orig_nibs), bytesong.N_SLOW, bytesong.A_SLOW,
+                bytesong.MOOD_COEFFS[mood], bytesong.C_SLOW,
+            )
+            self.assertNotEqual(raw_nibs, orig_nibs)
+            for amp in (2, 64, 512):
+                with self.subTest(mood=mood, noise_lsb=amp):
+                    noisy = array("h", (max(-32768, min(32767, s + rng.randint(-amp, amp))) for s in base))
+                    dhdr, _, rec = bytesong.decode_pcm(noisy)
+                    self.assertEqual(dhdr, hdr)
+                    self.assertEqual(rec, payload)
+
+        # Distinct messages select distinct (prog, groove) Musical DNAs from orig_crc32
+        dnas = {
+            (bytesong.pack_frame(m, slow=True)[0].crc32 & 3, (bytesong.pack_frame(m, slow=True)[0].crc32 >> 2) & 3)
+            for m in (
+                b"Bright chimes sparkle in dawn light.",
+                b"Rain on the rooftop glass, warm lo-fi tea [2026]",
+                b"PLAYER 1 READY! Defeat the 8-bit pixel boss!",
+                b"Neon highway glows under violet skies!",
+            )
+        }
+        self.assertEqual(len(dnas), 4)
+
+    def test_28_slow_drums_zero_crosstalk_and_parseval_proof(self) -> None:
+        """AC-22: attack-window K/S/H drums have 0 core diff and clear Parseval bounds across all moods."""
+        dyads = sorted({(b[0] * 50, b[1] * 50) for prog in bytesong.PROGS for b in prog})
+        for mood in bytesong.MOOD_NAMES:
+            coeffs = bytesong.MOOD_COEFFS[mood]
+            # Verify K/S/H drum energy in 0..399 and exact 0 sample diff in 400..2399
+            base_s = array("h", bytesong._note_table(bytesong.N_SLOW, bytesong.A_SLOW, dyads[0], mood, ".")[0])
+            if sys.byteorder != "little":
+                base_s.byteswap()
+            for kind, min_peak in (("K", 6500), ("S", 3800), ("H", 1500)):
+                arr = array("h", bytesong._note_table(bytesong.N_SLOW, bytesong.A_SLOW, dyads[0], mood, kind)[0])
+                if sys.byteorder != "little":
+                    arr.byteswap()
+                self.assertGreaterEqual(max(abs(arr[i] - base_s[i]) for i in range(bytesong.A_SLOW)), min_peak)
+                self.assertEqual(max(abs(arr[i] - base_s[i]) for i in range(bytesong.A_SLOW, bytesong.N_SLOW)), 0)
+
+            probe_min = 99.0 if mood == "synth" else 20.0
+            for dyad in dyads:
+                for kind in (".", "K", "S", "H"):
+                    tbl = bytesong._note_table(bytesong.N_SLOW, bytesong.A_SLOW, dyad, mood, kind)
+                    for nib, nb in enumerate(tbl):
+                        arr = array("h", nb)
+                        if sys.byteorder != "little":
+                            arr.byteswap()
+                        self.assertLessEqual(abs(arr[0]), 64)
+                        self.assertLessEqual(abs(arr[-1]), 64)
+                        self.assertLessEqual(max(abs(x) for x in arr), 24_000)
+                        for wlen, min_ratio in ((320, probe_min), (bytesong.C_SLOW, 69.0)):
+                            seg = arr[bytesong.A_SLOW : bytesong.A_SLOW + wlen].tolist()
+                            pw = bytesong.goertzel_powers(seg, 0.0, coeffs)
+                            th = 0.30 * wlen * sum(x * x for x in seg)
+                            self.assertEqual(max(range(16), key=pw.__getitem__), nib)
+                            self.assertGreaterEqual(pw[nib] / th, 1.35)
+                            worst = max(p for j, p in enumerate(pw) if j != nib)
+                            self.assertLessEqual(worst / th, 0.08)
+                            self.assertGreaterEqual(pw[nib] / worst, min_ratio)

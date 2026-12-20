@@ -172,3 +172,34 @@ class TestFraming(unittest.TestCase):
         with self.assertRaises(bytesong.CodecError) as ctx:
             bytesong.pack_frame(b"bad mood", mood="unknown")
         self.assertEqual(ctx.exception.category, "format")
+
+    def test_v3_v4_slow_header_and_mutual_exclusion(self) -> None:
+        """AC-22 framing: v3/v4 encode --slow across all 4 moods; slow+fast is rejected."""
+        for mood, exp_ver, exp_mbit in (
+            ("bright", 3, 0),
+            ("lofi", 3, 1),
+            ("8bit", 4, 0),
+            ("synth", 4, 1),
+        ):
+            with self.subTest(mood=mood):
+                hdr, hdr_bytes, pay = bytesong.pack_frame(b"slow groove framing", mood=mood, slow=True, key="groove")
+                self.assertEqual(hdr_bytes[2] >> 4, exp_ver)
+                self.assertEqual(bool(hdr_bytes[2] & bytesong.FLAG_LOFI), bool(exp_mbit))
+                unpacked = bytesong.unpack_header(hdr_bytes)
+                self.assertEqual(unpacked, hdr)
+                self.assertTrue(unpacked.slow)
+                self.assertFalse(unpacked.fast)
+                self.assertEqual(unpacked.mood, mood)
+                self.assertEqual(bytesong.unpack_payload(unpacked, pay, key="groove"), b"slow groove framing")
+
+        with self.assertRaises(bytesong.CodecError) as ctx:
+            bytesong.pack_frame(b"conflict", fast=True, slow=True)
+        self.assertEqual(ctx.exception.category, "format")
+
+        # Crafted v3 header with FLAG_FAST set must be rejected by unpack_header
+        vf_bad = (3 << 4) | bytesong.FLAG_FAST
+        crc8 = zlib.crc32(b"BS" + bytes([vf_bad]) + struct.pack(">III", 0, 0, 0)) & 0xFF
+        raw_bad = struct.pack(bytesong.HEADER_FMT, b"BS", vf_bad, crc8, 0, 0, 0)
+        with self.assertRaises(bytesong.CodecError) as ctx:
+            bytesong.unpack_header(raw_bad)
+        self.assertEqual(ctx.exception.category, "format")
