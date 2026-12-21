@@ -11,11 +11,12 @@ Built in a single Python file (**299 / 300** Sprint lines) with zero external de
 
 ![bytesong play: the song types out its own hidden message while it plays](assets/play_screen.svg)
 
-## Demo & Write-Up
+## Demo, Write-Up & Documentation
 
 - **Demo video (YouTube):** [Watch on YouTube](https://youtu.be/dywkeVZlIts)
+- **Live audio & karaoke showcase (YouTube):** [Watch 8-track showcase](https://youtu.be/OuNy3x3JyNo)
 - **Full write-up (DEV.to):** [I turned files into lo-fi chiptune music that decodes back bit-for-bit](https://dev.to/kernelkain/i-turned-files-into-lo-fi-chiptune-music-that-decodes-back-bit-for-bit-13p9)
-- **Technical specification:** [`SPEC.md`](SPEC.md) · **Curated songs:** [`examples/README.md`](examples/README.md) · **History:** [`CHANGELOG.md`](CHANGELOG.md)
+- **Documentation:** [`SPEC.md`](SPEC.md) (wire & audio spec) · [`EXPERIMENTS.md`](EXPERIMENTS.md) (real-file lab & benchmarks) · [`examples/README.md`](examples/README.md) (9 curated songs) · [`CHANGELOG.md`](CHANGELOG.md) (version history)
 
 ## Sprint Line Budget
 
@@ -130,6 +131,7 @@ The **42 `unittest` cases** (`python3 -m unittest discover -s tests -v`) cover:
 - **Acoustics:** `±2..±512` LSB noise sweeps (0 bit errors across all moods/tempos), 65-table Parseval proofs, zero drum crosstalk, gain invariance.
 - **Fuzzing:** 500 seeded hostile WAVs (bit flips, noise, truncation, garbage, forged headers) — every case exits `0` (exact bytes) or `1` (typed error). This caught a real stdlib `wave` `RuntimeError` on malformed chunk sizes.
 - **CLI, Sprint rules & examples:** real subprocess exit codes, `stdin`/`getpass`, `NO_COLOR`, fake-TTY `play`/`demo`/karaoke, mocked Windows `winsound`, overwrite guard, stdlib-only AST check, `<= 300` lines, Python 3.10 syntax, and all 9 committed `examples/*.wav`.
+- **Real-file lab experiments:** see [`EXPERIMENTS.md`](EXPERIMENTS.md) for measured compression-vs-duration charts, the 1-character Musical DNA butterfly effect, the 3-tempo / 4-mood Goertzel signal-margin matrix, `.pyc` binary & nested `.wav` round trips, and all 6 CLI error categories.
 
 ## Where the 300 Lines Go
 
@@ -152,13 +154,16 @@ The **42 `unittest` cases** (`python3 -m unittest discover -s tests -v`) cover:
 
 ## Repository Layout
 
-```text
-bytesong.py   The complete program (299 counted lines, stdlib only)
-tests/        42 unittest cases (excluded from Sprint count)
-examples/     9 real bytesong .wav tracks (v1.3–v1.7) + examples/README.md
-assets/       Diagrams and screenshots generated from real program output
-SPEC.md       Wire format, scales, Musical DNA, Goertzel math, exit codes
-```
+| Path | Description |
+|---|---|
+| [`bytesong.py`](bytesong.py) | The complete program (299 counted lines, Python stdlib only) |
+| [`tests/`](tests/) | 42 `unittest` cases including 500-case hostile-WAV fuzzing (excluded from Sprint count) |
+| [`examples/`](examples/README.md) | 9 real `bytesong` `.wav` tracks (`v1.3–v1.7`) + listening guide |
+| [`assets/`](assets/) | Diagrams, terminal captures, and measured lab charts from real program output |
+| [`SPEC.md`](SPEC.md) | Wire format, scales, Musical DNA, Goertzel math, and CLI exit codes |
+| [`EXPERIMENTS.md`](EXPERIMENTS.md) | Real-file lab experiments, benchmarks, and measured signal-margin matrix |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release history across the build window |
+| [`LICENSE`](LICENSE) | MIT license |
 
 ## How I Used AI
 
