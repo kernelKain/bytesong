@@ -38,6 +38,8 @@ MOODS = {
 PROGS = (((4, 6, 0), (6, 9, 3), (5, 8, 4), (4, 7, 2)), ((5, 8, 4), (4, 7, 2), (4, 6, 0), (6, 9, 3)),
          ((5, 7, 1), (6, 9, 3), (4, 6, 0), (5, 8, 4)), ((4, 6, 0), (3, 7, 5), (4, 8, 3), (5, 9, 2)))
 GROOVES, SLOW_DECAYS = ("K.HS.KHS", "K.H.KSH.", "K.HS..KS", "K..HS..H"), (5.0, 3.0, 8.0, 1.5)
+# Human names for the same tables, so `play` and `inspect` can say "Lo-Fi Jazz + Boom-Bap" instead of "p3 b1".
+DNA_NAMES = ("Pop", "Emotional", "Lo-Fi Jazz", "Dark Synth"), ("Boom-Bap", "4-on-the-Floor", "Breakbeat", "Half-Time")
 MOOD_NAMES, MOOD_COEFFS = tuple(MOODS), {m: tuple(2.0 * cos(TAU_SR * f) for f in v[0]) for m, v in MOODS.items()}
 _utf = lambda: "utf" in f"{sys.stdout.encoding}".lower()
 _SUMPROD = getattr(math, "sumprod", lambda a, b: sum(x * y for x, y in zip(a, b)))
@@ -54,6 +56,8 @@ _tname = lambda h: "slow" if h.slow else ("fast" if h.fast else "musical")
 _use_ansi = lambda: not os.getenv("NO_COLOR") and sys.stdout.isatty() and _utf()
 _pitch_roll = lambda nb: "".join(_pal(not _utf())[n // 2] for n in nb[:64]) if nb else "(empty)"
 _le16 = lambda a: (a.byteswap(), a)[1] if sys.byteorder != "little" else a
+# Only --slow songs play a drum groove, so only they get a groove name.
+_dna = lambda h: DNA_NAMES[0][h.crc32 & 3] + (f" + {DNA_NAMES[1][(h.crc32 >> 2) & 3]}" if h.slow else "")
 
 
 class CodecError(Exception):
@@ -299,7 +303,8 @@ def _play_wav(path: Path, no_audio: bool = False) -> None:
     f1, f0, b1, b0, sep, pal, aud = *("█░●○·" if ansi else "#-*.|"), _pal(not ansi), "audio" if proc else "silent"
     gc, _c = (_rgb("100;116;139"), _rgb(rgb), _rgb("250;204;21")), (lambda c, s: f"{c}{s}\x1b[0m" if ansi else s)
     pre, gv = f"bytesong play {sep} {hdr.mood} ({_tname(hdr)}) {sep}", f"GROOVE {gr}" if hdr.slow else "4-beat"
-    dna, t0, drawn = f"dna p{(hdr.crc32&3)+1}{sep}b{((hdr.crc32>>2)&3)+1}", time.monotonic(), False
+    # `hist` remembers the pitch heard on each note so far; the NOTE row draws it as a scrolling melody line.
+    dna, t0, drawn, hist = _dna(hdr), time.monotonic(), False, {}
     try:
         if ansi: print("\x1b[?25l", end="", flush=True)
         while True:
@@ -312,6 +317,8 @@ def _play_wav(path: Path, no_audio: bool = False) -> None:
             hit = gr[idx & 7] if hdr.slow and bd else hit
             pw = goertzel_powers(samples[base + idx * ns + no : base + idx * ns + no + nc].tolist(), 0.0, cf)
             pk, wi = sqrt(max(pw)) or 1.0, max(range(16), key=pw.__getitem__)
+            hist[bd, idx] = wi
+            nh = "".join(_c(gc[n // 6], pal[n // 2]) for n in [*hist.values()][-66:]) + " " * max(0, 66 - len(hist))
             bars = " ".join(_c(gc[v // 3], pal[v]) for p in pw for v in (min(7, int(7.99 * sqrt(max(p, 0)) / pk)),))
             pads = " ".join(_c(_rgb(c), f"[{n}]") if hit == n[0] else _c(gc[0], f"[{n.lower()}]")
                             for n, c in (("KICK", rgb), ("SNARE", "251;191;36"), ("HAT", "125;211;252")))
@@ -319,7 +326,7 @@ def _play_wav(path: Path, no_audio: bool = False) -> None:
             title = f"{pre} {chord} {sep} {dna if hdr.slow else 'BEAT ' + (b1 if hit in 'KS' else b0)}"
             s3 = f"PROG  [{f1 * fill + f0 * (28 - fill)}]  {t:04.1f}s / {dur:04.1f}s  {int(pct * 100):3d}%"
             kar = "[locked]" if hdr.locked else lyr[: len(lyr) * (idx + 1) // max(1, 2 * hdr.payload_len) * bd][-64:]
-            print(("\x1b[6A" if drawn else "") + _box(title, rgb, [f"SPEC  {bars}  {s1:<33}",
+            print(("\x1b[7A" if drawn else "") + _box(title, rgb, [f"SPEC  {bars}  {s1:<33}", f"NOTE  {nh}",
                   f"BEAT  {pads}   CHORD {chord:<9}  {gv:<26}", f"{s3:<72}", f"TEXT  {kar:<66}"], ansi, 76), flush=True)
             if not tty or t >= dur: break
             drawn, _ = True, time.sleep(min(0.05, dur - t))
@@ -403,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
             _show(h, "inspect", input=_clip(a.wav), encoding=f"{e0(h)} (orig {h.orig_len} B, payload {bn // 2} B)",
                   notes=f"{32 + bn} (32 header + {bn} body)", duration=f"{nf / 16000:.2f} s ({nf} frames @ 16 kHz)",
                   margin=f"{ms}:1 min (hdr {hs}:1{(', body ' + bs + ':1') if prev else ''}; {32 + len(prev)} notes)",
-                  crc32=f"{h.crc32:08x}", roll=_pitch_roll(prev))
+                  crc32=f"{h.crc32:08x}", dna=_dna(h), roll=_pitch_roll(prev))
         elif a.command[0] == "p": _play_wav(a.wav, a.no_audio)
         else: _demo(a.pick, a.no_audio)
     except CodecError as exc: return print(f"bytesong: error: {exc}", file=sys.stderr) or 1

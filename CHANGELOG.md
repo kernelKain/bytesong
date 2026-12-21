@@ -2,6 +2,12 @@
 
 All notable changes to `bytesong` during the Code Olympics — Winter Championship 2026 (Sprint lane) build window.
 
+## v1.8 — 2026-12-21
+- **Readable Musical DNA:** `play` shows the song's progression and groove by name in its title (for example `Lo-Fi Jazz + Boom-Bap`) instead of `dna p3·b1`, and `inspect` has a new `DNA` row. Only `--slow` songs name a groove, because only they play drums.
+- **Melody line in `play`:** a new `NOTE` row draws the pitch of every note heard so far as a scrolling line (last 66 notes). The box is now 7 rows tall and redraws by moving up 7 rows.
+- **Docs and images:** the README is rewritten in plainer language around what judges need: lane, line count, run commands, decisions, bad-input handling, tests, limits and AI use. New images come from real program output and real song data: the `play` screen, a locked-postcard session, a note-by-note map of `chill_lofi_rain.wav`, the anatomy of one `--slow` note, a four-mood frequency plan, and an updated pipeline. Two diagrams that still showed the pre-v1.7 bass line were removed.
+- **Verification (`42/42` tests, `299 / 300` lines, `0` penalties):** new test for DNA names (including the 4 showcase tracks) and the growing `NOTE` row. The line-budget test now checks the official 300-line limit instead of the earlier 295 internal cap.
+
 ## v1.7 — 2026-12-21
 - **One synth for every tempo:** `--musical` and `--fast` now play the same file-unique two-note Musical DNA chord pads as `--slow`, replacing the single bass note and the `100 Hz` kick. `MOODS` entries are `(scale, harmonics, colour, drum kit)`. Files from earlier releases still decode bit-exact because the decoder ignores the accompaniment.
 - **Musical polish:** the 32-note header now plays over the song's first chord (intro pad), bar downbeats are accented (`1.0×` vs `0.85×`), the final bar fades to `0.5×`, and each mood has its own `--slow` drum kit (kick pitch, snare noise share, hat decay). The 4 `--slow` showcase tracks were regenerated from their own messages (same CRC32 DNA and durations).

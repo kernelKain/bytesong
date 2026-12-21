@@ -73,7 +73,7 @@ class TestCLIAdversarial(unittest.TestCase):
             self.assertEqual((code, stderr), (0, ""))
             self.assertEqual(wav.stat().st_mtime_ns, before_mtime)
             self.assertIn("...", ins_out)
-            for label in ("MODE", "ENCODING", "NOTES", "DURATION", "MARGIN", "CRC32", "ROLL"):
+            for label in ("MODE", "ENCODING", "NOTES", "DURATION", "MARGIN", "CRC32", "DNA", "ROLL"):
                 self.assertIn(label, ins_out)
             helpers.assert_80_cols(self, ins_out)
             roll_line = [ln for ln in ins_out.splitlines() if ln.startswith("ROLL")][0]
@@ -469,7 +469,7 @@ class TestCLIAdversarial(unittest.TestCase):
             ptxt = tty_silent.getvalue()
             self.assertIn("\x1b[?25l", ptxt)
             self.assertIn("\x1b[?25h", ptxt)
-            self.assertIn("\x1b[6A", ptxt)
+            self.assertIn("\x1b[7A", ptxt)
             self.assertIn("[silent]", ptxt)
             for line in ptxt.splitlines():
                 self.assertLessEqual(len(ansi_re.sub("", line)), 80)
@@ -544,7 +544,8 @@ class TestCLIAdversarial(unittest.TestCase):
                 self.assertIsNone(ansi_re.search(out))
                 self.assertIn("BEAT  ", out)
                 self.assertIn("GROOVE ", out)
-                self.assertIn("dna p", out)
+                self.assertTrue(any(f"{name} + " in out for name in bytesong.DNA_NAMES[0]), out)
+                self.assertIn("NOTE  ", out)
                 helpers.assert_80_cols(self, out)
 
                 # `e <file>` without -o -> <stem>.wav, plus `v` alias
@@ -567,7 +568,7 @@ class TestCLIAdversarial(unittest.TestCase):
                     os.environ.pop("NO_COLOR", None)
                     self.assertEqual(bytesong.main(["p", "postcard.wav"]), 0)
                 vis = tty_v.getvalue()
-                self.assertIn("\x1b[6A", vis)
+                self.assertIn("\x1b[7A", vis)
                 self.assertIn("\x1b[38;2;250;204;21m", vis)
                 self.assertIn("\x1b[38;2;251;146;60m", vis)
                 plain = ansi_re.sub("", vis)
@@ -723,3 +724,67 @@ class TestCLIAdversarial(unittest.TestCase):
                  mock.patch("subprocess.Popen") as m_popen2:
                 play_tty(open_wav, [0.0, 99.0])
             m_popen2.assert_not_called()
+
+    def test_33_readable_dna_names_and_note_history_row(self) -> None:
+        """AC-27 (V2, V3): inspect/play name the Musical DNA; play draws a growing NOTE melody row."""
+        ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+        class FakeTTY(io.StringIO):
+            encoding = "utf-8"
+
+            def isatty(self) -> bool:
+                return True
+
+        # The 4 curated --slow tracks carry the DNA names the README and examples gallery promise
+        expected = {
+            "chill_lofi_rain.wav": "Lo-Fi Jazz + Boom-Bap",
+            "midnight_synthwave.wav": "Dark Synth + 4-on-the-Floor",
+            "arcade_boss_8bit.wav": "Emotional + Breakbeat",
+            "musicbox_bright.wav": "Pop + Half-Time",
+        }
+        for name, dna in expected.items():
+            code, out, err = helpers.run_cli("inspect", str(helpers.ROOT / "examples" / name))
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn(f"DNA        {dna}\n", out)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            slow, musical = Path(tmp) / "slow.wav", Path(tmp) / "musical.wav"
+            note = Path(tmp) / "note.txt"
+            note.write_text("a file-mode song has no drum groove", encoding="utf-8")
+            self.assertEqual(helpers.run_cli("e", "-t", "Name that groove!", "-o", str(slow))[0], 0)
+            self.assertEqual(helpers.run_cli("e", str(note), "-o", str(musical))[0], 0)
+            h_slow = bytesong.decode_pcm(bytesong.read_wav_pcm(slow), inspect_only=True)[0]
+            h_mus = bytesong.decode_pcm(bytesong.read_wav_pcm(musical), inspect_only=True)[0]
+            prog, groove = bytesong.DNA_NAMES
+            self.assertEqual(bytesong._dna(h_slow), f"{prog[h_slow.crc32 & 3]} + {groove[(h_slow.crc32 >> 2) & 3]}")
+            # Without --slow there are no drums, so only the chord progression is named
+            self.assertEqual(bytesong._dna(h_mus), prog[h_mus.crc32 & 3])
+            code, out, _ = helpers.run_cli("inspect", str(musical))
+            self.assertIn(f"DNA        {prog[h_mus.crc32 & 3]}\n", out)
+
+            # Non-TTY play: one plain frame with the DNA name in the title and a NOTE row, <= 80 cols
+            code, out, err = helpers.run_cli("p", str(slow), "--no-audio")
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn(bytesong._dna(h_slow), out.splitlines()[0])
+            self.assertIn("NOTE  ", out)
+            helpers.assert_80_cols(self, out)
+
+            # Mocked TTY play: the NOTE row only grows, every frame stays <= 80 cols, redraw climbs 7 rows
+            tty = FakeTTY()
+            ticks = iter([0.0, 0.2, 0.5, 0.9, 1.4, 2.0, 99.0])
+            with mock.patch.dict(os.environ, {}, clear=False), \
+                 mock.patch("shutil.which", return_value=None), \
+                 mock.patch("time.monotonic", side_effect=lambda: next(ticks)), \
+                 mock.patch("time.sleep", return_value=None), \
+                 contextlib.redirect_stdout(tty):
+                os.environ.pop("NO_COLOR", None)
+                self.assertEqual(bytesong.main(["p", str(slow)]), 0)
+            raw = tty.getvalue()
+            self.assertIn("\x1b[7A", raw)
+            plain = ansi_re.sub("", raw)
+            lengths = [len(ln.split("NOTE  ", 1)[1].rstrip(" │")) for ln in plain.splitlines() if "NOTE  " in ln]
+            self.assertEqual(len(lengths), 6)
+            self.assertEqual(lengths, sorted(lengths))
+            self.assertGreater(lengths[-1], lengths[0])
+            for line in plain.splitlines():
+                self.assertLessEqual(len(line), 80)

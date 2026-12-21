@@ -2,7 +2,7 @@
 
 This document specifies the binary frame contract (`v1..v4`), 4-mood acoustic scales, `--slow` attack-window percussion (`K`/`S`/`H`), mood release tails, `orig_crc32`-seeded Musical DNA + chord-following melodic transposition, Goertzel demodulator, Parseval early-exit bound, and CLI/jukebox/visualizer behavior implemented in [`bytesong.py`](bytesong.py).
 
-![Measured note envelope and 16-bin Goertzel spectrum](assets/envelope_spectrum.svg)
+![One --slow note: drum window, decoder window and release tail](assets/slow_note_anatomy.svg)
 
 ---
 
@@ -39,7 +39,7 @@ Every encoded stream begins with a fixed **16-byte (`32`-nibble) big-endian head
 
 ## 2. Acoustic & DSP Contract (`16,000 Hz`, 16-bit Signed Little-Endian Mono PCM)
 
-![Bright vs. Lo-Fi orthogonal scales and bass bands](assets/bright_vs_lofi.svg)
+![Frequency plan of the four moods and the chord band](assets/moods.svg)
 
 ### 4 Orthogonal Scales (`f0 = 25 Hz`; `synth` on `50 Hz` Grid)
 
@@ -104,7 +104,7 @@ power(f) = s1*s1 + s2*s2 - coeff*s1*s2
 
 By Parseval's theorem, real single-bin Goertzel energy is bounded above by `0.5 * M * sum(x^2)`. `decode` probes the first `320` samples of each note's steady core and exits early once a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the bound), falling back to `640` samples on heavy noise — so decoding a `150 ms` `--slow` note uses the exact same CPU as a `50 ms` note. Permanent tests `test_21_exhaustive_784_config_parseval_proof` and `test_28_slow_drums_zero_crosstalk_and_parseval_proof` verify every `v1..v4` mood/tempo/chord/drum combination (`true >= 1.35×`, `wrong <= 8%`, `ratio >= 69:1` slow/musical, `>= 20:1` fast, `synth >= 99:1` across all 3 tempos), while `test_20` and `test_27` prove bit-exact recovery under `±2..±512` LSB noise.
 
-`play <wav>` (`p`) and `demo [num|name]` run single-note `goertzel_powers` at 20 FPS synced to non-blocking OS audio playback (`afplay`, `pw-play`, `aplay`, or `ffplay`, with `[silent]` fallback if absent or `--no-audio` is passed), rendering a `<= 76`-col 24-bit gradient 16-bar EQ, live `[KICK]` / `[SNARE]` / `[HAT]` drum pads, chord Hz, groove pattern, musical DNA tag (`dna p..·b..`), and progress bar.
+`play <wav>` (`p`) and `demo [num|name]` run single-note `goertzel_powers` at 20 FPS synced to non-blocking OS audio playback (`afplay`, `pw-play`, `aplay`, or `ffplay`, with `[silent]` fallback if absent or `--no-audio` is passed), rendering a `<= 76`-col box: the Musical DNA name in the title (for example `Lo-Fi Jazz + Boom-Bap`), a 24-bit gradient 16-bar EQ (`SPEC`), a scrolling melody line of the notes heard so far (`NOTE`, last 66 notes), live `[KICK]` / `[SNARE]` / `[HAT]` drum pads with chord Hz and groove pattern (`BEAT`), a progress bar (`PROG`), and the karaoke row (`TEXT`). On a TTY each frame redraws in place by moving the cursor up 7 rows.
 
 ---
 
@@ -112,6 +112,7 @@ By Parseval's theorem, real single-bin Goertzel energy is bounded above by `0.5 
 
 - **Subcommands & Aliases:** `encode` (`e`), `decode` (`d`), `verify` (`v`), `inspect` (`i`), `play` (`p`), `demo [num|name]`.
 - **Smart `-o` default on `encode`:** `-o` is optional; `-t` / `-` defaults to `postcard.wav`, file paths default to `<stem>.wav`, and a `.wav` input defaults to `<stem>.bytesong.wav` so it is never overwritten.
+- **Musical DNA names (`play` title, `inspect` `DNA` row):** progression `crc32 & 3` → `Pop`, `Emotional`, `Lo-Fi Jazz`, `Dark Synth`; groove `(crc32 >> 2) & 3` → `Boom-Bap`, `4-on-the-Floor`, `Breakbeat`, `Half-Time`. Only `--slow` songs play a groove, so other tempos show only the progression name. Files recorded before v1.7 (single bass note) still show the name of the progression today's encoder would pick.
 - **`play` karaoke row:** open songs are decoded once and the `TEXT` row shows the first `len(text) * (note + 1) // body_notes` characters (last 64 visible); non-printable characters are shown as spaces. Locked songs are only inspected and show `[locked]`.
 - **`play` audio:** `afplay`, `pw-play`, `aplay -q`, `ffplay -nodisp -autoexit`, then (Windows only) a child `python -c` running `winsound.PlaySound(path, SND_FILENAME)`; the child is terminated like any other player.
 

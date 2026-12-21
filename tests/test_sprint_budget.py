@@ -11,7 +11,7 @@ except ImportError:
 
 
 class TestSprintBudget(unittest.TestCase):
-    """CHK-02: stdlib-only imports, <= 295 internal line cap, 0 width penalties, Python 3.10."""
+    """CHK-02: stdlib-only imports, <= 300 Sprint line cap, 0 width penalties, Python 3.10."""
 
     def test_stdlib_only_imports(self) -> None:
         tree = ast.parse(helpers.SOURCE_PATH.read_text(encoding="utf-8"))
@@ -25,7 +25,7 @@ class TestSprintBudget(unittest.TestCase):
 
     def test_line_budget_and_width(self) -> None:
         total, extra = helpers.counted_python_lines(helpers.SOURCE_PATH.read_text(encoding="utf-8"))
-        self.assertLessEqual(total, 295, f"counted lines {total} exceed internal cap 295")
+        self.assertLessEqual(total, 300, f"counted lines {total} exceed the Sprint limit of 300")
         self.assertEqual(extra, 0, f"found {extra} width-penalty lines (>120 chars)")
 
     def test_python310_syntax_compatibility(self) -> None:
