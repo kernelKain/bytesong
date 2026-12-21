@@ -1,126 +1,330 @@
-# `bytesong` Wire Format & Acoustic Specification (v1 – v4)
+# bytesong wire format and audio specification
 
-This document specifies the binary frame contract (`v1..v4`), 4-mood acoustic scales, `--slow` attack-window percussion (`K`/`S`/`H`), mood release tails, `orig_crc32`-seeded Musical DNA + chord-following melodic transposition, Goertzel demodulator, Parseval early-exit bound, and CLI/jukebox/visualizer behavior implemented in [`bytesong.py`](bytesong.py).
+This document describes wire versions `v1`–`v4` as implemented in
+[`bytesong.py`](bytesong.py). A bytesong WAV starts with 32 fixed-tempo header
+notes. The header tells the decoder how to read the body notes and recover the
+original bytes.
 
-![One --slow note: drum window, decoder window and release tail](assets/slow_note_anatomy.svg)
+- [Binary frame](#binary-frame): header fields, flags, compression, and locking
+- [Note timing and pitch](#note-timing-and-pitch): PCM format, tempos, and frequency tables
+- [Musical DNA](#musical-dna): chord progressions, note shifts, and drum grooves
+- [Decoding and signal checks](#decoding-and-signal-checks): Goertzel and Parseval
+- [Command-line behavior](#command-line-behavior): defaults, playback, and exit codes
 
----
+## Binary frame
 
-## 1. Binary Frame Contract (`HEADER_FMT = ">2sBBIII"`)
+The frame starts with a 16-byte big-endian header (`HEADER_FMT = ">2sBBIII"`),
+followed by `payload_len` body bytes. Each byte is sent as two 4-bit symbols
+(`0`–`15`), high nibble first: `hi = (b >> 4) & 0x0F`, `lo = b & 0x0F`.
+That makes 32 header notes and `2 * payload_len` body notes.
 
-Every encoded stream begins with a fixed **16-byte (`32`-nibble) big-endian header** followed by `payload_len` bytes (`2 * payload_len` nibbles) of body data.
+| Byte offset | Size (bytes) | Field | Type | Meaning |
+| --- | ---: | --- | --- | --- |
+| `0` | 2 | `magic` | `2s` | ASCII `b"BS"` (`0x42 0x53`). |
+| `2` | 1 | `vflags` | `uint8` | Wire version in the high nibble; flags in the low nibble. |
+| `3` | 1 | `hdr_crc8` | `uint8` | Low byte of the CRC32 of the other 15 header bytes. |
+| `4` | 4 | `orig_len` | `uint32` | Original byte length, from `0` to `65,536`. |
+| `8` | 4 | `payload_len` | `uint32` | Body length in bytes, including the salt if locked. |
+| `12` | 4 | `orig_crc32` | `uint32` | `zlib.crc32(original_bytes) & 0xFFFFFFFF`. Also seeds the [Musical DNA](#musical-dna). |
 
-| Offset | Size | Field | Type | Specification |
-|---|---|---|---|---|
-| `0` | `2 B` | `magic` | `2s` | Constant ASCII `b"BS"` (`0x42 0x53`). |
-| `2` | `1 B` | `vflags` | `uint8` | High nibble `ver = (vflags >> 4) in (1, 2, 3, 4)`. Low nibble flags: `0x01` (`FLAG_ZLIB`), `0x02` (`FLAG_FAST`), `0x04` (`FLAG_LOFI` / mood bit), `0x08` (`FLAG_LOCKED`). `ver > 2` denotes `--slow` (`FLAG_FAST` must be `0` when `ver > 2`). `(ver, mood_bit)` maps `(1,0)/(3,0) -> bright`, `(1,1)/(3,1) -> lofi`, `(2,0)/(4,0) -> 8bit`, `(2,1)/(4,1) -> synth` (`v1`/`v2` `.wav` files remain 100% compatible). |
-| `3` | `1 B` | `hdr_crc8` | `uint8` | `zlib.crc32(magic + bytes([vflags]) + struct.pack(">III", orig_len, payload_len, orig_crc32)) & 0xFF`. |
-| `4` | `4 B` | `orig_len` | `uint32` | Original uncompressed input byte length (`0 <= orig_len <= 65_536`). |
-| `8` | `4 B` | `payload_len` | `uint32` | Encoded body length in bytes. Let `pad = 8` if `FLAG_LOCKED` else `0`: must satisfy `pad <= payload_len <= orig_len + pad`, and `payload_len == orig_len + pad` when `FLAG_ZLIB == 0`. |
-| `12` | `4 B` | `orig_crc32` | `uint32` | `zlib.crc32(original_bytes) & 0xFFFFFFFF`. In `v3`/`v4` (`--slow`) streams, also deterministically seeds the file's Musical DNA (`prog = orig_crc32 & 3`, `groove = (orig_crc32 >> 2) & 3`) with zero extra header bytes. |
+Compute the header checksum without `hdr_crc8` itself:
 
-### Auto Compression & Bounded Decompression
-- `encode` runs `zlib.compress(data, level=9)` and sets `FLAG_ZLIB = 1` **only if** `len(compressed) < len(data)`. Incompressible or tiny inputs stay raw (`FLAG_ZLIB = 0`).
-- `decode` decompresses with `zlib.decompressobj().decompress(payload, orig_len + 1)` and aborts before `flush()` if `len(raw) > orig_len` or `unconsumed_tail` is non-empty, bounding zip-bomb expansion to `65,537 B`.
+```python
+lengths_and_crc = struct.pack(">III", orig_len, payload_len, orig_crc32)
+hdr_crc8 = zlib.crc32(magic + bytes([vflags]) + lengths_and_crc) & 0xFF
+```
 
-### Passphrase Locking (`FLAG_LOCKED = 0x08`)
-- When `--key <passphrase>` (or `--key -` for a silent `getpass.getpass` prompt) is supplied, `pack_frame` generates `salt = os.urandom(8)`, derives a 32-byte key via `hashlib.pbkdf2_hmac("sha256", key.encode("utf-8"), salt, 50_000)`, generates a counter-mode SHA-256 keystream `SHA256(dk || uint32_be(ctr))`, XORs the compressed/raw payload, and prepends `salt` (`payload_len` increases by `8 B`). Empty passphrases are rejected with `error: locked`.
-- `decode` checks `header.locked and not key` immediately after decoding the 32 header nibbles (failing fast with `error: locked`). A wrong key produces pseudorandom bytes that fail `zlib` decompression or `CRC32` (`error: corrupt`).
-- **Scope note:** Intended as lightweight stdlib stream locking for playful musical postcards, not audited production encryption (no AEAD MAC beyond plaintext `CRC32`; a 0-byte locked payload has 0 ciphertext bytes).
+### Versions and flags
 
-### UNIX Pipe Input (`encode -` / `verify -`)
-- Passing `-` as `<input>` reads raw bytes from `sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)` (`65,537 B` ceiling), rejecting oversized streams immediately with `error: limit` without writing output.
+| Mask | Flag | Meaning when set |
+| --- | --- | --- |
+| `0x01` | `FLAG_ZLIB` | The body data is compressed with zlib. |
+| `0x02` | `FLAG_FAST` | Use `--fast` for the body. Valid only in `v1` and `v2`. |
+| `0x04` | `FLAG_LOFI` | Select the alternate mood for this wire version. |
+| `0x08` | `FLAG_LOCKED` | The body starts with an 8-byte salt followed by locked data. |
 
-### Byte-to-Nibble Order & Chord-Following Transposition (`v3`/`v4`)
-- Each byte `b` splits big-endian into two 4-bit symbols `0..15`: `hi = (b >> 4) & 0x0F`, `lo = b & 0x0F`.
-- In `v3`/`v4` (`--slow`) streams, each 8-note bar (`bar = (i // 8) & 3`) shifts the transmitted nibble along the pentatonic scale by the active chord's root offset (`tx = (n + prog[bar][2]) & 15`), and `decode` inverts it (`n = (rx - prog[bar][2]) & 15`) before reassembling bytes.
+The decoder reads `ver = vflags >> 4`. Versions `v1` and `v2` use `--musical`
+when `FLAG_FAST` is clear and remain backward-compatible. Versions `v3` and
+`v4` always use `--slow` and require `FLAG_FAST` to be clear.
 
----
+| Wire version | Mood bit clear | Mood bit set |
+| --- | --- | --- |
+| `v1`, `v3` | `bright` | `lofi` |
+| `v2`, `v4` | `8bit` | `synth` |
 
-## 2. Acoustic & DSP Contract (`16,000 Hz`, 16-bit Signed Little-Endian Mono PCM)
+### Body length and compression
 
-![Frequency plan of the four moods and the chord band](assets/moods.svg)
+Let `pad = 8` for a locked frame and `pad = 0` otherwise. Valid headers satisfy
+`pad <= payload_len <= orig_len + pad`. If `FLAG_ZLIB` is clear, then
+`payload_len == orig_len + pad`.
 
-### 4 Orthogonal Scales (`f0 = 25 Hz`; `synth` on `50 Hz` Grid)
+The encoder runs `zlib.compress(data, level=9)` and uses the result only if it
+is shorter than the original. Otherwise, it stores the original bytes.
 
-All 16 melody bins in every mood are exact integer multiples of `25 Hz` (completing whole cycles in `640` samples = `40 ms` with `0.0` theoretical crosstalk). `synth` uses exact `50 Hz` multiples so every bin also completes whole cycles in the `320`-sample `--fast` window (`100.0:1` minimum ratio across all 3 tempos):
+The decoder calls `zlib.decompressobj().decompress(payload, orig_len + 1)` on
+the compressed data after removing any lock. The initial decompression is
+capped at 65,537 bytes. The decoder rejects output longer than `orig_len` or
+a nonempty `unconsumed_tail` before calling `flush()`. It then requires a
+complete zlib stream, no trailing data, and exactly `orig_len` output bytes.
+Finally, it checks the recovered data against `orig_crc32`.
 
-| Nibble | `0` | `1` | `2` | `3` | `4` | `5` | `6` | `7` | `8` | `9` | `10` | `11` | `12` | `13` | `14` | `15` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `bright` & `8bit` (Hz) | 600 | 675 | 750 | 900 | 1000 | 1200 | 1350 | 1500 | 1800 | 2000 | 2400 | 2700 | 3000 | 3600 | 4000 | 4800 |
-| `lofi` (Hz) | 500 | 600 | 675 | 750 | 900 | 1000 | 1200 | 1350 | 1500 | 1800 | 2000 | 2400 | 2700 | 3000 | 3600 | 4000 |
-| `synth` (`50 Hz` grid, Hz) | 500 | 600 | 700 | 750 | 900 | 1000 | 1200 | 1400 | 1500 | 1800 | 2000 | 2400 | 2800 | 3000 | 3600 | 4000 |
+### Passphrase locking
 
-### Mood Voices, Harmonics, Drum Kits, & `v3`/`v4` Release Decays
+Pass `--key <passphrase>` to lock or unlock a frame, or `--key -` to enter the
+passphrase at a silent prompt. An empty passphrase returns `error: locked`.
 
-| Mood | Versions / Bit | Nyquist-Safe Harmonics (`< 8 kHz`) | `v3`/`v4` Slow Release Decay (`1040..2399`) | `--slow` Drum Kit (kick tail Hz · snare noise share · hat decay samples) |
-|---|---|---|---|---|
-| `bright` | `v1`,`v3` / `0` | `0.12 * sin(2w)` | `exp(-5.0 u) * (1 - u)` (kalimba pluck) | `45` · `0.7` · `35` (clean pop) |
-| `lofi` | `v1`,`v3` / `1` | `0.12 * sin(2w)` | `exp(-3.0 u) * (1 - u)` (warm Rhodes ring) | `40` · `0.5` · `60` (dusty, soft snare, long hat) |
-| `8bit` | `v2`,`v4` / `0` | `0.10 * sin(3w) + 0.05 * sin(5w)` | `exp(-8.0 u) * (1 - u)` (NES staccato gate) | `60` · `0.9` · `18` (NES noise channel, clicky hat) |
-| `synth` | `v2`,`v4` / `1` | `0.10 * sin(2w)` | `exp(-1.5 u) * (1 - u)` (lush synth pad) | `35` · `0.6` · `50` (deep 808) |
+To write a locked frame, generate an 8-byte salt with `os.urandom(8)`. Derive
+the 32-byte key `dk` with
+`hashlib.pbkdf2_hmac("sha256", key.encode("utf-8"), salt, 50_000)`.
+XOR the raw or compressed data with the counter-mode keystream
+`SHA256(dk || uint32_be(ctr))`, then prepend the salt.
 
-**Accompaniment (v1.7, all tempos):** every body note carries its bar's two-note Musical DNA chord pad (`2200` amp per tone). The 32 header notes play over the first chord of the progression (intro pad). Files written by v1.2–v1.6 instead carry a single `3800`-amp bass note per bar (`bright (300, 450, 250, 400)`, `lofi (250, 200, 300, 450)`, `8bit (300, 350, 400, 450)`, `synth (200, 250, 300, 350)` Hz) and, for `8bit`/`synth` `--musical`/`--fast`, a `100 Hz` kick. The decoder never reads the accompaniment, so all of those files still decode bit-exact.
+The decoder rejects a missing passphrase with `error: locked` before
+demodulating the body. If the recovered data fails zlib or CRC32 validation,
+it returns `error: corrupt`.
 
-**Phrasing gain (v1.7):** note `i` of `count` with `cl` notes per bar is scaled by `g = (1.0 if i % cl == 0 else 0.85) * (1 - 0.5 * max(0, i + cl + 1 - count) / cl)`, rounded to 3 decimals: bar downbeats at full level, other notes at `0.85×`, final bar fading to `0.5×`. Goertzel's argmax and the Parseval ratios are invariant to a constant per-note gain.
+**Security scope:** This is lightweight locking for musical postcards, not
+authenticated encryption. CRC32 checks integrity against accidental
+corruption; it is not an authentication tag. An empty locked payload has no
+ciphertext bytes after the salt.
 
-### File-Unique Musical DNA (Seeded by `orig_crc32`; progressions at every tempo, grooves and shifts in `--slow`)
-- **4 Two-Note Orthogonal Chord Progressions (`prog = orig_crc32 & 3`, `< 500 Hz` `50 Hz` grid, `2200` amp each; shifts apply to `--slow` only):**
-  - `p1` Pop: `(200+300, 300+450, 250+400, 200+350) Hz`, shifts `(0, 3, 4, 2)`
-  - `p2` Emotional: `(250+400, 200+350, 200+300, 300+450) Hz`, shifts `(4, 2, 0, 3)`
-  - `p3` Lo-Fi Jazz: `(250+350, 300+450, 200+300, 250+400) Hz`, shifts `(1, 3, 0, 4)`
-  - `p4` Dark Synth: `(200+300, 150+350, 200+400, 250+450) Hz`, shifts `(0, 5, 3, 2)`
-- **4 Eight-Step Attack-Window Drum Grooves (`groove = (orig_crc32 >> 2) & 3`):**
-  - `b1` Boom-Bap: `K.HS.KHS` · `b2` Four-on-the-Floor: `K.H.KSH.` · `b3` Breakbeat: `K.HS..KS` · `b4` Chill Half-Time: `K..HS..H`
-- **Attack-Window Percussion (`0..399`, strictly outside Goertzel core `400..1039`):**
-  - `K` (Kick, `0..399`): Pitch-swept chirp from `kick tail + 105 Hz` down to the mood's kick tail (`45`/`40`/`60`/`35` Hz, `amp = 9000`), fading smoothly to `0` at sample `399`.
-  - `S` (Snare, `0..319`): Deterministic LCG noise burst mixed with a `200 Hz` body snap by the mood's noise share (`amp = 5500`).
-  - `H` (Closed Hi-Hat, `0..159`): High-passed LCG metallic tick (`ns[i] - ns[i-1]`, `amp = 3200`) with the mood's decay constant.
-  - Verified exact `0` sample difference across `400..2399` and peak combined PCM `<= 20,844 / 32,767`.
+## Note timing and pitch
 
-### Frame Geometry
+The WAV uses **16,000 Hz, signed 16-bit little-endian mono PCM**. The 32 header
+notes always use the `bright` scale and fixed 22 ms timing, regardless of the
+body's mood and tempo. The decoder reads only the steady portion of each note
+(the Goertzel core). All sample ranges below are inclusive and relative to
+the start of a note.
 
-| Region | Stride (`N`) | Duration | Attack / Ramp | Goertzel Core (`M`) | Release Tail |
-|---|---|---|---|---|---|
-| Header (`32` notes, always fixed) | `352` smp | `22.0 ms` (`0.704 s` total) | `16` smp/side | `320` smp (`20.0 ms`, `50 Hz` bin) | `16` smp |
-| Body `--slow` (`ver in (3, 4)`) | `2400` smp | `150.0 ms` | `400` smp (`0..399` + drums) | `640` smp (`400..1039`, `25 Hz` bin) | `1360` smp (`1040..2399`) |
-| Body `--musical` (`ver in (1, 2)`, `FAST=0`) | `800` smp | `50.0 ms` | `80` smp/side | `640` smp (`80..719`, `25 Hz` bin) | `80` smp |
-| Body `--fast` (`ver in (1, 2)`, `FAST=1`) | `352` smp | `22.0 ms` (`44%` of musical) | `16` smp/side | `320` smp (`16..335`, `50 Hz` bin) | `16` smp |
+| Region | Samples per note | Duration per note | Attack | Goertzel core | Release |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Header (32 notes) | 352 | 22 ms | 16 samples | 320 samples (`16`–`335`) | 16 samples |
+| `--slow` body | 2,400 | 150 ms | 400 samples (`0`–`399`, with drums) | 640 samples (`400`–`1039`) | 1,360 samples (`1040`–`2399`) |
+| `--musical` body | 800 | 50 ms | 80 samples | 640 samples (`80`–`719`) | 80 samples |
+| `--fast` body | 352 | 22 ms | 16 samples | 320 samples (`16`–`335`) | 16 samples |
 
-- **Smart CLI default:** Inline text postcards (`encode -t "..."`) default to `--slow` unless `--fast` is passed; file encodes default to `--musical` (override with `--slow` or `--fast`).
+The header lasts 0.704 s. The decoder expects `32 * 352 + 2 * payload_len * N`
+PCM frames, where `N` is the body stride in samples per note.
 
----
+![One slow note, showing the drum attack, decoder core, and release tail](assets/slow_note_anatomy.svg)
 
-## 3. Goertzel Demodulation, Parseval Proof & Live Visualizer
+### Melody frequency table
 
-For a steady-core slice `x[0..M-1]` and frequency `f`:
+Each nibble selects one frequency. Every frequency is a multiple of 25 Hz
+and completes a whole number of cycles in a 640-sample (40 ms) core. On that
+window the melody bins are orthogonal, with zero theoretical crosstalk.
+`synth` uses only multiples of 50 Hz, so its bins are also orthogonal in a
+320-sample (20 ms) window.
+
+| Nibble | `bright` and `8bit` (Hz) | `lofi` (Hz) | `synth` (Hz) |
+| ---: | ---: | ---: | ---: |
+| `0` | 600 | 500 | 500 |
+| `1` | 675 | 600 | 600 |
+| `2` | 750 | 675 | 700 |
+| `3` | 900 | 750 | 750 |
+| `4` | 1,000 | 900 | 900 |
+| `5` | 1,200 | 1,000 | 1,000 |
+| `6` | 1,350 | 1,200 | 1,200 |
+| `7` | 1,500 | 1,350 | 1,400 |
+| `8` | 1,800 | 1,500 | 1,500 |
+| `9` | 2,000 | 1,800 | 1,800 |
+| `10` | 2,400 | 2,000 | 2,000 |
+| `11` | 2,700 | 2,400 | 2,400 |
+| `12` | 3,000 | 2,700 | 2,800 |
+| `13` | 3,600 | 3,000 | 3,000 |
+| `14` | 4,000 | 3,600 | 3,600 |
+| `15` | 4,800 | 4,000 | 4,000 |
+
+![Melody frequencies for the four moods and the lower chord band](assets/moods.svg)
+
+### Mood voices and release
+
+Harmonics are added only below the 8 kHz Nyquist limit. In the `--slow`
+release, the envelope is `exp(-d * u) * (1 - u)`, where `d` is the mood's
+decay constant and `u = (sample - 1040) / 1360`.
+
+| Mood | Added harmonics (`w` is the fundamental phase) | Release decay `d` | Character |
+| --- | --- | ---: | --- |
+| `bright` | `0.12 * sin(2w)` | 5.0 | Kalimba pluck |
+| `lofi` | `0.12 * sin(2w)` | 3.0 | Warm Rhodes ring |
+| `8bit` | `0.10 * sin(3w) + 0.05 * sin(5w)` | 8.0 | NES staccato |
+| `synth` | `0.10 * sin(2w)` | 1.5 | Synth pad |
+
+## Musical DNA
+
+Musical DNA is the progression and, for `--slow`, the drum groove selected
+from `orig_crc32`. The low two bits (`orig_crc32 & 3`) select the progression;
+the next two (`(orig_crc32 >> 2) & 3`) select the groove. No extra header
+bytes are needed.
+
+### Chords and note shifts
+
+Since release v1.7, the header plays over the first chord and each body note
+plays over its current bar's chord. Chord tones sit on the 50 Hz grid below
+500 Hz, with an amplitude of 2,200 per tone. A bar is 8 body notes in
+`--musical` and `--slow` and 16 in `--fast`.
+
+| Index | Progression | Chord pairs in bar order (Hz) | Root offsets (`--slow` only) |
+| ---: | --- | --- | --- |
+| `0` (`p1`) | Pop | `200+300`, `300+450`, `250+400`, `200+350` | `(0, 3, 4, 2)` |
+| `1` (`p2`) | Emotional | `250+400`, `200+350`, `200+300`, `300+450` | `(4, 2, 0, 3)` |
+| `2` (`p3`) | Lo-Fi Jazz | `250+350`, `300+450`, `200+300`, `250+400` | `(1, 3, 0, 4)` |
+| `3` (`p4`) | Dark Synth | `200+300`, `150+350`, `200+400`, `250+450` | `(0, 5, 3, 2)` |
+
+In `--slow`, body note `i` uses bar `(i // 8) & 3`. If that bar's root offset
+is `shift`, the encoder transmits `(n + shift) & 15` for nibble `n`. The
+decoder subtracts the same offset, `(rx - shift) & 15`, before reassembling
+bytes. Header notes and other tempos are not shifted.
+
+### Phrasing and legacy accompaniment
+
+Since release v1.7, downbeats start at full gain and other notes at `0.85×`,
+with a fade toward the end. For zero-based body note `i`, `count` body notes,
+and `cl` notes per bar:
+
+```python
+accent = 1.0 if i % cl == 0 else 0.85
+fade = 1 - 0.5 * max(0, i + cl + 1 - count) / cl
+g = round(accent * fade, 3)
+```
+
+The fade factor reaches `0.5` on the last note. A constant gain for a
+note does not change the winning Goertzel bin or the Parseval ratios.
+
+Releases v1.2–v1.6 used one bass tone per bar at amplitude 3,800 instead of
+chord pairs. The bass frequencies were `300, 450, 250, 400` Hz for `bright`;
+`250, 200, 300, 450` Hz for `lofi`; `300, 350, 400, 450` Hz for `8bit`; and
+`200, 250, 300, 350` Hz for `synth`. The old `8bit` and `synth` arrangements
+also used a 100 Hz kick in `--musical` and `--fast`. These files still decode
+bit-exactly because the decoder ignores the accompaniment.
+
+### Slow-mode grooves and drum kits
+
+Each `--slow` bar repeats an eight-step groove. `K` is kick, `S` is snare,
+`H` is closed hi-hat, and `.` is a rest.
+
+| Index | Groove | Pattern |
+| ---: | --- | --- |
+| `0` (`b1`) | Boom-Bap | `K.HS.KHS` |
+| `1` (`b2`) | 4-on-the-Floor | `K.H.KSH.` |
+| `2` (`b3`) | Breakbeat | `K.HS..KS` |
+| `3` (`b4`) | Half-Time | `K..HS..H` |
+
+| Mood | Kick tail (Hz) | Snare noise share | Hi-hat decay (samples) |
+| --- | ---: | ---: | ---: |
+| `bright` | 45 | 0.7 | 35 |
+| `lofi` | 40 | 0.5 | 60 |
+| `8bit` | 60 | 0.9 | 18 |
+| `synth` | 35 | 0.6 | 50 |
+
+- **Kick (`0`–`399`):** Pitch-swept chirp from roughly 105 Hz above the kick
+  tail toward the tail frequency. Amplitude setting: 9,000.
+- **Snare (`0`–`319`):** Deterministic linear congruential generator (LCG)
+  noise mixed with a 200 Hz tone according to the mood's noise share.
+  Amplitude setting: 5,500.
+- **Hi-hat (`0`–`159`):** High-passed LCG noise (`ns[i] - ns[i - 1]`) with the
+  mood's decay. Amplitude setting: 3,200.
+
+All drum samples are confined to the attack. With or without drums, samples
+`400`–`2399` are identical. The measured combined peak was at most 20,844
+against a positive PCM limit of 32,767.
+
+## Decoding and signal checks
+
+The decoder uses Goertzel to measure the energy in each of the 16 known
+melody bins. For a core slice `x` of `M` samples and a frequency `f`:
 
 ```text
 coeff = 2 * cos(2 * pi * f / 16000)
+s1 = s2 = 0
 for sample in x:
     s1, s2 = sample + coeff * s1 - s2, s1
 power(f) = s1*s1 + s2*s2 - coeff*s1*s2
 ```
 
-By Parseval's theorem, real single-bin Goertzel energy is bounded above by `0.5 * M * sum(x^2)`. `decode` probes the first `320` samples of each note's steady core and exits early once a bin exceeds `0.30 * M * sum(x^2)` (`> 60%` of the bound), falling back to `640` samples on heavy noise — so decoding a `150 ms` `--slow` note uses the exact same CPU as a `50 ms` note. Permanent tests `test_21_exhaustive_784_config_parseval_proof` and `test_28_slow_drums_zero_crosstalk_and_parseval_proof` verify every `v1..v4` mood/tempo/chord/drum combination (`true >= 1.35×`, `wrong <= 8%`, `ratio >= 69:1` slow/musical, `>= 20:1` fast, `synth >= 99:1` across all 3 tempos), while `test_20` and `test_27` prove bit-exact recovery under `±2..±512` LSB noise.
+The decoder first probes 320 samples and stops evaluating bins when one
+exceeds `0.30 * M * sum(x^2)`. That threshold is 60% of the Parseval
+single-bin upper bound `0.5 * M * sum(x^2)` for an on-grid frequency. If the
+probe does not clear the threshold, a note with a 640-sample core is
+evaluated over that full core. This gives `--slow` and `--musical` the same
+decoder window sizes even though their note durations differ.
 
-`play <wav>` (`p`) and `demo [num|name]` run single-note `goertzel_powers` at 20 FPS synced to non-blocking OS audio playback (`afplay`, `pw-play`, `aplay`, or `ffplay`, with `[silent]` fallback if absent or `--no-audio` is passed), rendering a `<= 76`-col box: the Musical DNA name in the title (for example `Lo-Fi Jazz + Boom-Bap`), a 24-bit gradient 16-bar EQ (`SPEC`), a scrolling melody line of the notes heard so far (`NOTE`, last 66 notes), live `[KICK]` / `[SNARE]` / `[HAT]` drum pads with chord Hz and groove pattern (`BEAT`), a progress bar (`PROG`), and the karaoke row (`TEXT`). On a TTY each frame redraws in place by moving the cursor up 7 rows.
+The [acoustic tests](tests/test_acoustic.py) cover:
 
----
+- **Bin separation** (`test_21`, `test_28`): Across the tested chord and drum
+  combinations, the correct bin reaches at least `1.35×` the early-exit
+  threshold, and all other bins stay at or below 8% of it. The full-core
+  winner-to-runner-up ratio is at least `69:1` for `--slow` and `--musical`
+  and at least `20:1` for `--fast`. The `synth` 320-sample probe reaches at
+  least `99:1` at every tempo.
+- **Noise tolerance** (`test_20`, `test_27`): The tests recover the original
+  bytes under injected noise ranging from `±2` to `±512` PCM steps (LSBs).
 
-## 4. CLI Output, Aliases, Exit Codes & Error Taxonomy
+## Command-line behavior
 
-- **Subcommands & Aliases:** `encode` (`e`), `decode` (`d`), `verify` (`v`), `inspect` (`i`), `play` (`p`), `demo [num|name]`.
-- **Smart `-o` default on `encode`:** `-o` is optional; `-t` / `-` defaults to `postcard.wav`, file paths default to `<stem>.wav`, and a `.wav` input defaults to `<stem>.bytesong.wav` so it is never overwritten.
-- **Musical DNA names (`play` title, `inspect` `DNA` row):** progression `crc32 & 3` → `Pop`, `Emotional`, `Lo-Fi Jazz`, `Dark Synth`; groove `(crc32 >> 2) & 3` → `Boom-Bap`, `4-on-the-Floor`, `Breakbeat`, `Half-Time`. Only `--slow` songs play a groove, so other tempos show only the progression name. Files recorded before v1.7 (single bass note) still show the name of the progression today's encoder would pick.
-- **`play` karaoke row:** open songs are decoded once and the `TEXT` row shows the first `len(text) * (note + 1) // body_notes` characters (last 64 visible); non-printable characters are shown as spaces. Locked songs are only inspected and show `[locked]`.
-- **`play` audio:** `afplay`, `pw-play`, `aplay -q`, `ffplay -nodisp -autoexit`, then (Windows only) a child `python -c` running `winsound.PlaySound(path, SND_FILENAME)`; the child is terminated like any other player.
+| Command | Alias | Purpose |
+| --- | --- | --- |
+| `encode` | `e` | Turn a file, stdin, or inline text into a WAV. |
+| `decode` | `d` | Recover the original bytes. Without `-o`, print UTF-8 text or return `error: format` for non-UTF-8 data. |
+| `verify` | `v` | Compare decoded bytes with the original file or stdin. |
+| `inspect` | `i` | Show header metadata, a pitch preview, and the minimum full-core winner-to-runner-up ratio (`MARGIN`) across inspected notes. |
+| `play` | `p` | Show the visualizer and optionally play a WAV. |
+| `demo [num\|name]` | — | List the bundled examples or play one by number or name. |
 
-| Exit code | Meaning | Format |
-|---|---|---|
-| `0` | Success | 78-col 24-bit ANSI mood card on UTF-8 TTY; zero-ANSI `<= 80`-col Swiss rows when piped or with `NO_COLOR=1` (or raw UTF-8 text on `decode` without `-o`). |
-| `1` | Typed codec error, or the reader closed `stdout` early | `bytesong: error: <category>: <message>` on `stderr`, zero Python tracebacks, zero partial output files. A closed pipe (`d song.wav \| head`) exits silently. |
-| `2` | CLI argument usage error | Standard `argparse` message on `stderr` (including no-args invocation). |
-| `130` | Interrupted (Ctrl+C) | No traceback, no partial output file. |
+Inline text (`encode -t "..."`) defaults to `--slow` unless `--fast` is
+passed. Files and stdin default to `--musical`; use `--slow` or `--fast` to
+override it.
 
-Error categories: `io`, `limit`, `format`, `truncated`, `corrupt`, `mismatch`, `locked`.
+| `encode` input | Default output when `-o` is omitted |
+| --- | --- |
+| Inline text (`-t`) or stdin (`-`) | `postcard.wav` |
+| File path | `<stem>.wav` |
+| WAV file path | `<stem>.bytesong.wav`, leaving the input untouched |
+
+`encode -` and `verify -` read raw bytes with
+`sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)`. The read takes at most
+65,537 bytes so the CLI can reject inputs over 65,536 bytes with
+`error: limit` before writing output.
+
+### Playback and visualizer
+
+On a TTY, `play` and `demo` analyze the current note with `goertzel_powers` at
+20 frames per second. The seven-row display redraws in place and uses a
+76-column box layout. Non-TTY playback prints a single frame.
+
+| Row | What it shows |
+| --- | --- |
+| `SPEC` | A 16-bar Goertzel spectrum with a 24-bit color gradient on supported terminals. |
+| `NOTE` | A scrolling melody line of up to 66 recent pitches. |
+| `BEAT` | `[KICK]`, `[SNARE]`, and `[HAT]` pads, the chord frequencies, and the groove for `--slow`. |
+| `PROG` | A progress bar and elapsed time. |
+| `TEXT` | Decoded text revealed in step with the body notes, or `[locked]`. |
+
+For open songs, the `TEXT` row reveals the first
+`len(text) * (note + 1) // body_notes` characters during the body and shows the
+last 64 revealed characters. Non-printable characters appear as spaces.
+Locked songs are inspected without decoding their payload.
+
+`inspect` shows the progression in its `DNA` row and adds the groove name
+for `--slow`. The visualizer title shows both names for `--slow` (for example,
+`Lo-Fi Jazz + Boom-Bap`). For recordings made before release v1.7, these
+names describe what the current encoder would select from the checksum, not
+the old bass accompaniment.
+
+Audio runs in a separate process. Playback chooses the first available player
+from `afplay`, `pw-play`, `aplay -q`, and `ffplay -nodisp -autoexit`. On Windows
+it can fall back to a child Python process running
+`winsound.PlaySound(path, SND_FILENAME)`. The display reports `[silent]` when
+audio cannot start, output is not a TTY, or `--no-audio` is passed.
+
+### Exit codes and output
+
+| Code | Meaning | Output |
+| ---: | --- | --- |
+| `0` | Success | Result cards use 78-column 24-bit ANSI on a UTF-8 TTY, or plain rows up to 80 columns when piped or with `NO_COLOR=1`. `decode` without `-o` prints UTF-8 text instead. |
+| `1` | Codec error or a closed stdout pipe | Codec errors print `bytesong: error: <category>: <message>` to stderr without a traceback. A closed pipe exits silently. |
+| `2` | Invalid CLI arguments | Standard `argparse` usage message on stderr, including when no command is given. |
+| `130` | Interrupted (Ctrl+C) | No traceback. |
+
+Codec error categories: `io`, `limit`, `format`, `truncated`, `corrupt`,
+`mismatch`, and `locked`.

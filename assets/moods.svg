@@ -1,125 +1,121 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 392" width="1240" height="392" role="img" aria-label="Frequency plan of the four bytesong moods and the chord band">
-<style>.s{font:400 12px "DejaVu Sans", Inter, "Segoe UI", Helvetica, Arial, sans-serif;fill:#94a3b8} .b{font:700 16px "DejaVu Sans", Inter, "Segoe UI", Helvetica, Arial, sans-serif;fill:#e2e8f0} .m{font:400 11px "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, monospace;fill:#94a3b8} .k{font:700 13px "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, monospace;fill:#e2e8f0} .l{font:600 12px "DejaVu Sans", Inter, "Segoe UI", Helvetica, Arial, sans-serif;fill:#e2e8f0}</style>
-<rect x="1" y="1" width="1238" height="390" rx="12" fill="#0b1120" stroke="#334155" stroke-width="1.5"/>
-<text x="24" y="34" class="b">Four moods, sixteen notes each, and a chord band that never collides</text>
-<text x="24" y="56" class="s">Every tone is a whole multiple of 25 Hz, so it completes an exact number of cycles in the 640-sample window the decoder reads. That makes every pair of tones orthogonal.</text>
-<rect x="143.1" y="78" width="377.8" height="224" rx="8" fill="#24112b" opacity="0.7"/>
-<text x="332.3" y="318" text-anchor="middle" class="m" style="fill:#e879f9">chord band: 150-450 Hz</text>
-<text x="850.5" y="318" text-anchor="middle" class="m">melody band: 500-4800 Hz, one note = 4 bits</text>
-<text x="106" y="104" text-anchor="end" class="l">chords</text>
-<line x1="120" x2="1210" y1="100" y2="100" stroke="#1f2937"/>
-<rect x="181.5" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="264.7" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="329.3" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="382.0" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="426.6" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="465.2" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="499.3" y="88" width="6" height="24" rx="2" fill="#e879f9"/>
-<text x="106" y="148" text-anchor="end" class="l">bright</text>
-<line x1="120" x2="1210" y1="144" y2="144" stroke="#1f2937"/>
-<rect x="582.5" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="585.5" y="170" text-anchor="middle" class="m">600</text>
-<text x="585.5" y="128" text-anchor="middle" class="m">0</text>
-<rect x="616.5" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="619.5" y="128" text-anchor="middle" class="m">1</text>
-<rect x="647.0" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="650.0" y="128" text-anchor="middle" class="m">2</text>
-<rect x="699.7" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="702.7" y="128" text-anchor="middle" class="m">3</text>
-<rect x="730.2" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="733.2" y="128" text-anchor="middle" class="m">4</text>
-<rect x="782.9" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="785.9" y="128" text-anchor="middle" class="m">5</text>
-<rect x="817.0" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="820.0" y="128" text-anchor="middle" class="m">6</text>
-<rect x="847.5" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="850.5" y="128" text-anchor="middle" class="m">7</text>
-<rect x="900.2" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="903.2" y="128" text-anchor="middle" class="m">8</text>
-<rect x="930.7" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="933.7" y="128" text-anchor="middle" class="m">9</text>
-<rect x="983.4" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="986.4" y="128" text-anchor="middle" class="m">A</text>
-<rect x="1017.5" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="1020.5" y="128" text-anchor="middle" class="m">B</text>
-<rect x="1047.9" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="1050.9" y="128" text-anchor="middle" class="m">C</text>
-<rect x="1100.7" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="1103.7" y="128" text-anchor="middle" class="m">D</text>
-<rect x="1131.1" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="1134.1" y="128" text-anchor="middle" class="m">E</text>
-<rect x="1183.9" y="132" width="6" height="24" rx="2" fill="#38bdf8"/>
-<text x="1186.9" y="170" text-anchor="middle" class="m">4800</text>
-<text x="1186.9" y="128" text-anchor="middle" class="m">F</text>
-<text x="106" y="192" text-anchor="end" class="l">lofi</text>
-<line x1="120" x2="1210" y1="188" y2="188" stroke="#1f2937"/>
-<rect x="529.7" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<text x="532.7" y="214" text-anchor="middle" class="m">500</text>
-<rect x="582.5" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="616.5" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="647.0" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="699.7" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="730.2" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="782.9" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="817.0" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="847.5" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="900.2" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="930.7" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="983.4" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="1017.5" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="1047.9" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="1100.7" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<rect x="1131.1" y="176" width="6" height="24" rx="2" fill="#fb923c"/>
-<text x="1134.1" y="214" text-anchor="middle" class="m">4000</text>
-<text x="106" y="236" text-anchor="end" class="l">8bit</text>
-<line x1="120" x2="1210" y1="232" y2="232" stroke="#1f2937"/>
-<rect x="582.5" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<text x="585.5" y="258" text-anchor="middle" class="m">600</text>
-<rect x="616.5" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="647.0" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="699.7" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="730.2" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="782.9" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="817.0" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="847.5" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="900.2" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="930.7" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="983.4" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="1017.5" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="1047.9" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="1100.7" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="1131.1" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<rect x="1183.9" y="220" width="6" height="24" rx="2" fill="#4ade80"/>
-<text x="1186.9" y="258" text-anchor="middle" class="m">4800</text>
-<text x="106" y="280" text-anchor="end" class="l">synth</text>
-<line x1="120" x2="1210" y1="276" y2="276" stroke="#1f2937"/>
-<rect x="529.7" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<text x="532.7" y="302" text-anchor="middle" class="m">500</text>
-<rect x="582.5" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="627.0" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="647.0" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="699.7" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="730.2" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="782.9" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="827.5" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="847.5" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="900.2" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="930.7" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="983.4" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="1028.0" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="1047.9" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="1100.7" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<rect x="1131.1" y="264" width="6" height="24" rx="2" fill="#e879f9"/>
-<text x="1134.1" y="302" text-anchor="middle" class="m">4000</text>
-<text x="267.7" y="352" text-anchor="middle" class="m">200 Hz</text>
-<line x1="267.7" x2="267.7" y1="74" y2="338" stroke="#1f2937" stroke-dasharray="2 4"/>
-<text x="532.7" y="352" text-anchor="middle" class="m">500 Hz</text>
-<line x1="532.7" x2="532.7" y1="74" y2="338" stroke="#1f2937" stroke-dasharray="2 4"/>
-<text x="733.2" y="352" text-anchor="middle" class="m">1000 Hz</text>
-<line x1="733.2" x2="733.2" y1="74" y2="338" stroke="#1f2937" stroke-dasharray="2 4"/>
-<text x="933.7" y="352" text-anchor="middle" class="m">2000 Hz</text>
-<line x1="933.7" x2="933.7" y1="74" y2="338" stroke="#1f2937" stroke-dasharray="2 4"/>
-<text x="1134.1" y="352" text-anchor="middle" class="m">4000 Hz</text>
-<line x1="1134.1" x2="1134.1" y1="74" y2="338" stroke="#1f2937" stroke-dasharray="2 4"/>
-<text x="1210" y="376" text-anchor="end" class="s">Hex labels: the nibble each bright note carries. synth uses a 50 Hz grid; lofi starts at 500 Hz. Tables: MOODS and PROGS in bytesong.py.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 340" width="1160" height="340" role="img" aria-label="Frequency plan of the four bytesong moods">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162033"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+
+  </defs>
+  <style>
+    .title { font: 700 18px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #f8fafc; letter-spacing: -0.2px; }
+    .sub   { font: 400 12.5px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .lbl   { font: 600 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #e2e8f0; }
+    .cap   { font: 600 10.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; letter-spacing: 0.8px; }
+    .mono  { font: 400 12.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #e2e8f0; }
+    .mxs   { font: 400 10.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #94a3b8; }
+    .mbold { font: 700 12.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #f8fafc; }
+  </style>
+  <rect x="1" y="1" width="1158" height="338" rx="16" fill="url(#bg)" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="32" y="40" class="title">Frequency Plan Across All 4 Moods (500–4,800 Hz Orthogonal Scales)</text>
+  <text x="32" y="62" class="sub">Chord pads stay below 500 Hz (shaded left band), leaving every melody Goertzel bin interference-free.</text>
+  <rect x="190" y="86" width="75.9" height="202" rx="6" fill="#6366f1" fill-opacity="0.14" stroke="#6366f1" stroke-opacity="0.4"/>
+  <text x="228.0" y="104" text-anchor="middle" class="cap" fill="#a5b4fc">CHORDS</text>
+  <text x="228.0" y="119" text-anchor="middle" class="mxs" fill="#a5b4fc">&lt; 500 Hz</text>
+  <line x1="265.9" y1="86" x2="265.9" y2="288" stroke="#334155" stroke-dasharray="3 4"/>
+  <text x="265.9" y="308" text-anchor="middle" class="mxs">500 Hz</text>
+  <line x1="360.8" y1="86" x2="360.8" y2="288" stroke="#334155" stroke-dasharray="3 4"/>
+  <text x="360.8" y="308" text-anchor="middle" class="mxs">1000 Hz</text>
+  <line x1="550.6" y1="86" x2="550.6" y2="288" stroke="#334155" stroke-dasharray="3 4"/>
+  <text x="550.6" y="308" text-anchor="middle" class="mxs">2000 Hz</text>
+  <line x1="740.4" y1="86" x2="740.4" y2="288" stroke="#334155" stroke-dasharray="3 4"/>
+  <text x="740.4" y="308" text-anchor="middle" class="mxs">3000 Hz</text>
+  <line x1="930.2" y1="86" x2="930.2" y2="288" stroke="#334155" stroke-dasharray="3 4"/>
+  <text x="930.2" y="308" text-anchor="middle" class="mxs">4000 Hz</text>
+  <line x1="1082.0" y1="86" x2="1082.0" y2="288" stroke="#334155" stroke-dasharray="3 4"/>
+  <text x="1082.0" y="308" text-anchor="middle" class="mxs">4800 Hz</text>
+  <text x="32" y="120" class="mbold" fill="#38bdf8">bright</text>
+  <text x="32" y="136" class="mxs">2nd harmonic · clean pop kit</text>
+  <line x1="271.9" y1="126" x2="1120" y2="126" stroke="#1e293b" stroke-width="2"/>
+  <rect x="281.9" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="296.1" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="310.4" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="338.8" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="357.8" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="395.8" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="424.2" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="452.7" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="509.7" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="547.6" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="623.5" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="680.5" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="737.4" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="851.3" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="927.2" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <rect x="1079.0" y="112" width="6" height="28" rx="3" fill="#38bdf8"/>
+  <text x="32" y="166" class="mbold" fill="#fb923c">lofi</text>
+  <text x="32" y="182" class="mxs">2nd harmonic · dusty lo-fi kit</text>
+  <line x1="271.9" y1="172" x2="1120" y2="172" stroke="#1e293b" stroke-width="2"/>
+  <rect x="262.9" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="281.9" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="296.1" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="310.4" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="338.8" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="357.8" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="395.8" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="424.2" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="452.7" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="509.7" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="547.6" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="623.5" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="680.5" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="737.4" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="851.3" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <rect x="927.2" y="158" width="6" height="28" rx="3" fill="#fb923c"/>
+  <text x="32" y="212" class="mbold" fill="#4ade80">8bit</text>
+  <text x="32" y="228" class="mxs">3rd+5th odd harmonics · NES kit</text>
+  <line x1="271.9" y1="218" x2="1120" y2="218" stroke="#1e293b" stroke-width="2"/>
+  <rect x="281.9" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="296.1" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="310.4" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="338.8" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="357.8" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="395.8" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="424.2" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="452.7" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="509.7" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="547.6" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="623.5" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="680.5" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="737.4" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="851.3" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="927.2" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <rect x="1079.0" y="204" width="6" height="28" rx="3" fill="#4ade80"/>
+  <text x="32" y="258" class="mbold" fill="#e879f9">synth</text>
+  <text x="32" y="274" class="mxs">50 Hz grid · deep 808 kick</text>
+  <line x1="271.9" y1="264" x2="1120" y2="264" stroke="#1e293b" stroke-width="2"/>
+  <rect x="262.9" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="281.9" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="300.9" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="310.4" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="338.8" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="357.8" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="395.8" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="433.7" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="452.7" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="509.7" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="547.6" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="623.5" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="699.4" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="737.4" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="851.3" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <rect x="927.2" y="250" width="6" height="28" rx="3" fill="#e879f9"/>
+  <text x="32" y="328" class="mxs" fill="#94a3b8">Every vertical bar is one of 16 exact 25 Hz-multiple Goertzel bins (integer cycles inside the 640-sample window).</text>
 </svg>

@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 495" width="960" height="495">
+<defs><style>
+text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.title { font-size: 18px; font-weight: 700; fill: #f8fafc; }
+.sub { font-size: 11.5px; fill: #94a3b8; }
+.sec { font-size: 11.5px; font-weight: 700; letter-spacing: 0.4px; }
+.ct { font-size: 13px; font-weight: 700; }
+.meta { font-size: 11px; fill: #cbd5e1; }
+.small { font-size: 10px; fill: #94a3b8; }
+</style></defs>
+<rect width="960" height="495" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
+<text x="24" y="36" class="title">Musical DNA: The 1-Byte Butterfly Effect &amp; Random Salt Fingerprints</text>
+<text x="24" y="56" class="sub">Real decoded pitch bars (first 32 body notes, nibble 0–15) extracted directly from tests/manual_samples/output/*.wav</text>
+<text x="24" y="84" class="sec" fill="#fb923c">EXPERIMENT A · 1-CHARACTER EDIT ("2 + 2" → "2 + 3") · IDENTICAL 401 B SIZE, COMPLETELY NEW SONG</text>
+<rect x="24" y="94" width="444" height="178" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+<text x="38" y="116" class="ct" fill="#38bdf8">01_normal_script.wav (lofi · slow)</text>
+<text x="38" y="133" class="meta">Code: print("Check:", 2 + 2)   ·   401 B → 309 B zlib</text>
+<text x="38" y="149" class="small">CRC32: ea04a2e5  |  DNA: Emotional + 4-on-the-Floor (0x5 = 0101₂)</text>
+<rect x="38" y="160" width="416" height="88" rx="6" fill="#0f172a"/>
+<rect x="46.0" y="185.0" width="10.0" height="57.0" rx="1.5" fill="#38bdf8" opacity="0.85"/>
+<rect x="58.5" y="180.2" width="10.0" height="61.8" rx="1.5" fill="#38bdf8" opacity="0.89"/>
+<rect x="71.0" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#38bdf8" opacity="0.49"/>
+<rect x="83.5" y="170.8" width="10.0" height="71.2" rx="1.5" fill="#38bdf8" opacity="0.96"/>
+<rect x="96.0" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#38bdf8" opacity="0.74"/>
+<rect x="108.5" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#38bdf8" opacity="0.49"/>
+<rect x="121.0" y="175.5" width="10.0" height="66.5" rx="1.5" fill="#38bdf8" opacity="0.93"/>
+<rect x="133.5" y="218.2" width="10.0" height="23.8" rx="1.5" fill="#38bdf8" opacity="0.60"/>
+<rect x="146.0" y="208.8" width="10.0" height="33.2" rx="1.5" fill="#38bdf8" opacity="0.67"/>
+<rect x="158.5" y="166.0" width="10.0" height="76.0" rx="1.5" fill="#38bdf8" opacity="1.00"/>
+<rect x="171.0" y="208.8" width="10.0" height="33.2" rx="1.5" fill="#38bdf8" opacity="0.67"/>
+<rect x="183.5" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#38bdf8" opacity="0.45"/>
+<rect x="196.0" y="170.8" width="10.0" height="71.2" rx="1.5" fill="#38bdf8" opacity="0.96"/>
+<rect x="208.5" y="213.5" width="10.0" height="28.5" rx="1.5" fill="#38bdf8" opacity="0.63"/>
+<rect x="221.0" y="213.5" width="10.0" height="28.5" rx="1.5" fill="#38bdf8" opacity="0.63"/>
+<rect x="233.5" y="227.8" width="10.0" height="14.2" rx="1.5" fill="#38bdf8" opacity="0.52"/>
+<rect x="246.0" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#38bdf8" opacity="0.49"/>
+<rect x="258.5" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#38bdf8" opacity="0.45"/>
+<rect x="271.0" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#38bdf8" opacity="0.74"/>
+<rect x="283.5" y="213.5" width="10.0" height="28.5" rx="1.5" fill="#38bdf8" opacity="0.63"/>
+<rect x="296.0" y="166.0" width="10.0" height="76.0" rx="1.5" fill="#38bdf8" opacity="1.00"/>
+<rect x="308.5" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#38bdf8" opacity="0.71"/>
+<rect x="321.0" y="223.0" width="10.0" height="19.0" rx="1.5" fill="#38bdf8" opacity="0.56"/>
+<rect x="333.5" y="194.5" width="10.0" height="47.5" rx="1.5" fill="#38bdf8" opacity="0.78"/>
+<rect x="346.0" y="166.0" width="10.0" height="76.0" rx="1.5" fill="#38bdf8" opacity="1.00"/>
+<rect x="358.5" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#38bdf8" opacity="0.74"/>
+<rect x="371.0" y="166.0" width="10.0" height="76.0" rx="1.5" fill="#38bdf8" opacity="1.00"/>
+<rect x="383.5" y="208.8" width="10.0" height="33.2" rx="1.5" fill="#38bdf8" opacity="0.67"/>
+<rect x="396.0" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#38bdf8" opacity="0.74"/>
+<rect x="408.5" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#38bdf8" opacity="0.45"/>
+<rect x="421.0" y="208.8" width="10.0" height="33.2" rx="1.5" fill="#38bdf8" opacity="0.67"/>
+<rect x="433.5" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#38bdf8" opacity="0.71"/>
+<text x="38" y="264" class="small">First 32 body notes (transposed by Emotional chord progression)</text>
+<rect x="492" y="94" width="444" height="178" rx="10" fill="#1e293b" stroke="#fb923c" stroke-width="1.5"/>
+<text x="506" y="116" class="ct" fill="#fb923c">04_one_char_edit_dna.wav (lofi · slow)</text>
+<text x="506" y="133" class="meta">Code: print("Check:", 2 + 3)   ·   401 B → 309 B zlib</text>
+<text x="506" y="149" class="small">CRC32: ebc6c8d2  |  DNA: Lo-Fi Jazz + Boom-Bap (0x2 = 0010₂)</text>
+<rect x="506" y="160" width="416" height="88" rx="6" fill="#0f172a"/>
+<rect x="514.0" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#fb923c" opacity="0.74"/>
+<rect x="526.5" y="194.5" width="10.0" height="47.5" rx="1.5" fill="#fb923c" opacity="0.78"/>
+<rect x="539.0" y="170.8" width="10.0" height="71.2" rx="1.5" fill="#fb923c" opacity="0.96"/>
+<rect x="551.5" y="185.0" width="10.0" height="57.0" rx="1.5" fill="#fb923c" opacity="0.85"/>
+<rect x="564.0" y="213.5" width="10.0" height="28.5" rx="1.5" fill="#fb923c" opacity="0.63"/>
+<rect x="576.5" y="170.8" width="10.0" height="71.2" rx="1.5" fill="#fb923c" opacity="0.96"/>
+<rect x="589.0" y="189.8" width="10.0" height="52.2" rx="1.5" fill="#fb923c" opacity="0.82"/>
+<rect x="601.5" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#fb923c" opacity="0.49"/>
+<rect x="614.0" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#fb923c" opacity="0.71"/>
+<rect x="626.5" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#fb923c" opacity="0.45"/>
+<rect x="639.0" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#fb923c" opacity="0.71"/>
+<rect x="651.5" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#fb923c" opacity="0.49"/>
+<rect x="664.0" y="166.0" width="10.0" height="76.0" rx="1.5" fill="#fb923c" opacity="1.00"/>
+<rect x="676.5" y="208.8" width="10.0" height="33.2" rx="1.5" fill="#fb923c" opacity="0.67"/>
+<rect x="689.0" y="208.8" width="10.0" height="33.2" rx="1.5" fill="#fb923c" opacity="0.67"/>
+<rect x="701.5" y="223.0" width="10.0" height="19.0" rx="1.5" fill="#fb923c" opacity="0.56"/>
+<rect x="714.0" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#fb923c" opacity="0.49"/>
+<rect x="726.5" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#fb923c" opacity="0.45"/>
+<rect x="739.0" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#fb923c" opacity="0.74"/>
+<rect x="751.5" y="213.5" width="10.0" height="28.5" rx="1.5" fill="#fb923c" opacity="0.63"/>
+<rect x="764.0" y="166.0" width="10.0" height="76.0" rx="1.5" fill="#fb923c" opacity="1.00"/>
+<rect x="776.5" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#fb923c" opacity="0.71"/>
+<rect x="789.0" y="223.0" width="10.0" height="19.0" rx="1.5" fill="#fb923c" opacity="0.56"/>
+<rect x="801.5" y="194.5" width="10.0" height="47.5" rx="1.5" fill="#fb923c" opacity="0.78"/>
+<rect x="814.0" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#fb923c" opacity="0.45"/>
+<rect x="826.5" y="194.5" width="10.0" height="47.5" rx="1.5" fill="#fb923c" opacity="0.78"/>
+<rect x="839.0" y="237.2" width="10.0" height="4.8" rx="1.5" fill="#fb923c" opacity="0.45"/>
+<rect x="851.5" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#fb923c" opacity="0.71"/>
+<rect x="864.0" y="194.5" width="10.0" height="47.5" rx="1.5" fill="#fb923c" opacity="0.78"/>
+<rect x="876.5" y="232.5" width="10.0" height="9.5" rx="1.5" fill="#fb923c" opacity="0.49"/>
+<rect x="889.0" y="204.0" width="10.0" height="38.0" rx="1.5" fill="#fb923c" opacity="0.71"/>
+<rect x="901.5" y="199.2" width="10.0" height="42.8" rx="1.5" fill="#fb923c" opacity="0.74"/>
+<text x="506" y="264" class="small">1 digit flipped → new chords, new drums, brand-new melody!</text>
+<text x="24" y="298" class="sec" fill="#e879f9">EXPERIMENT B · SAME FILE + SAME KEY ("secret123") TWICE · RANDOM 8-BYTE SALT = UNIQUE MELODY</text>
+<rect x="24" y="308" width="444" height="170" rx="10" fill="#1e293b" stroke="#4ade80" stroke-width="1.5"/>
+<text x="38" y="330" class="ct" fill="#4ade80">01_locked.wav (Passphrase Lock #1)</text>
+<text x="38" y="347" class="meta">Payload: 309 B + 8 B random salt = 317 B (95.80 s)</text>
+<text x="38" y="363" class="small">CRC32: ea04a2e5  |  DNA: Emotional + 4-on-the-Floor (same CRC32)</text>
+<rect x="38" y="374" width="416" height="80" rx="6" fill="#0f172a"/>
+<rect x="46.0" y="409.8" width="10.0" height="38.2" rx="1.5" fill="#4ade80" opacity="0.74"/>
+<rect x="58.5" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#4ade80" opacity="0.78"/>
+<rect x="71.0" y="443.8" width="10.0" height="4.2" rx="1.5" fill="#4ade80" opacity="0.45"/>
+<rect x="83.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#4ade80" opacity="0.89"/>
+<rect x="96.0" y="422.5" width="10.0" height="25.5" rx="1.5" fill="#4ade80" opacity="0.63"/>
+<rect x="108.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#4ade80" opacity="0.89"/>
+<rect x="121.0" y="384.2" width="10.0" height="63.8" rx="1.5" fill="#4ade80" opacity="0.96"/>
+<rect x="133.5" y="431.0" width="10.0" height="17.0" rx="1.5" fill="#4ade80" opacity="0.56"/>
+<rect x="146.0" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#4ade80" opacity="1.00"/>
+<rect x="158.5" y="418.2" width="10.0" height="29.8" rx="1.5" fill="#4ade80" opacity="0.67"/>
+<rect x="171.0" y="388.5" width="10.0" height="59.5" rx="1.5" fill="#4ade80" opacity="0.93"/>
+<rect x="183.5" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#4ade80" opacity="1.00"/>
+<rect x="196.0" y="414.0" width="10.0" height="34.0" rx="1.5" fill="#4ade80" opacity="0.71"/>
+<rect x="208.5" y="431.0" width="10.0" height="17.0" rx="1.5" fill="#4ade80" opacity="0.56"/>
+<rect x="221.0" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#4ade80" opacity="0.78"/>
+<rect x="233.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#4ade80" opacity="0.89"/>
+<rect x="246.0" y="409.8" width="10.0" height="38.2" rx="1.5" fill="#4ade80" opacity="0.74"/>
+<rect x="258.5" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#4ade80" opacity="0.78"/>
+<rect x="271.0" y="439.5" width="10.0" height="8.5" rx="1.5" fill="#4ade80" opacity="0.49"/>
+<rect x="283.5" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#4ade80" opacity="0.78"/>
+<rect x="296.0" y="384.2" width="10.0" height="63.8" rx="1.5" fill="#4ade80" opacity="0.96"/>
+<rect x="308.5" y="443.8" width="10.0" height="4.2" rx="1.5" fill="#4ade80" opacity="0.45"/>
+<rect x="321.0" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#4ade80" opacity="1.00"/>
+<rect x="333.5" y="409.8" width="10.0" height="38.2" rx="1.5" fill="#4ade80" opacity="0.74"/>
+<rect x="346.0" y="397.0" width="10.0" height="51.0" rx="1.5" fill="#4ade80" opacity="0.85"/>
+<rect x="358.5" y="414.0" width="10.0" height="34.0" rx="1.5" fill="#4ade80" opacity="0.71"/>
+<rect x="371.0" y="397.0" width="10.0" height="51.0" rx="1.5" fill="#4ade80" opacity="0.85"/>
+<rect x="383.5" y="443.8" width="10.0" height="4.2" rx="1.5" fill="#4ade80" opacity="0.45"/>
+<rect x="396.0" y="409.8" width="10.0" height="38.2" rx="1.5" fill="#4ade80" opacity="0.74"/>
+<rect x="408.5" y="384.2" width="10.0" height="63.8" rx="1.5" fill="#4ade80" opacity="0.96"/>
+<rect x="421.0" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#4ade80" opacity="1.00"/>
+<rect x="433.5" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#4ade80" opacity="0.78"/>
+<text x="38" y="470" class="small">Encrypted keystream #1 · `play` displays TEXT [locked]</text>
+<rect x="492" y="308" width="444" height="170" rx="10" fill="#1e293b" stroke="#e879f9" stroke-width="1.5"/>
+<text x="506" y="330" class="ct" fill="#e879f9">01_locked_salt2.wav (Passphrase Lock #2)</text>
+<text x="506" y="347" class="meta">Payload: 309 B + 8 B fresh salt = 317 B (95.80 s)</text>
+<text x="506" y="363" class="small">CRC32: ea04a2e5  |  DNA: Emotional + 4-on-the-Floor (same CRC32)</text>
+<rect x="506" y="374" width="416" height="80" rx="6" fill="#0f172a"/>
+<rect x="514.0" y="409.8" width="10.0" height="38.2" rx="1.5" fill="#e879f9" opacity="0.74"/>
+<rect x="526.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#e879f9" opacity="0.89"/>
+<rect x="539.0" y="422.5" width="10.0" height="25.5" rx="1.5" fill="#e879f9" opacity="0.63"/>
+<rect x="551.5" y="388.5" width="10.0" height="59.5" rx="1.5" fill="#e879f9" opacity="0.93"/>
+<rect x="564.0" y="426.8" width="10.0" height="21.2" rx="1.5" fill="#e879f9" opacity="0.60"/>
+<rect x="576.5" y="409.8" width="10.0" height="38.2" rx="1.5" fill="#e879f9" opacity="0.74"/>
+<rect x="589.0" y="422.5" width="10.0" height="25.5" rx="1.5" fill="#e879f9" opacity="0.63"/>
+<rect x="601.5" y="397.0" width="10.0" height="51.0" rx="1.5" fill="#e879f9" opacity="0.85"/>
+<rect x="614.0" y="439.5" width="10.0" height="8.5" rx="1.5" fill="#e879f9" opacity="0.49"/>
+<rect x="626.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#e879f9" opacity="0.89"/>
+<rect x="639.0" y="397.0" width="10.0" height="51.0" rx="1.5" fill="#e879f9" opacity="0.85"/>
+<rect x="651.5" y="439.5" width="10.0" height="8.5" rx="1.5" fill="#e879f9" opacity="0.49"/>
+<rect x="664.0" y="388.5" width="10.0" height="59.5" rx="1.5" fill="#e879f9" opacity="0.93"/>
+<rect x="676.5" y="426.8" width="10.0" height="21.2" rx="1.5" fill="#e879f9" opacity="0.60"/>
+<rect x="689.0" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#e879f9" opacity="1.00"/>
+<rect x="701.5" y="439.5" width="10.0" height="8.5" rx="1.5" fill="#e879f9" opacity="0.49"/>
+<rect x="714.0" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#e879f9" opacity="0.78"/>
+<rect x="726.5" y="418.2" width="10.0" height="29.8" rx="1.5" fill="#e879f9" opacity="0.67"/>
+<rect x="739.0" y="426.8" width="10.0" height="21.2" rx="1.5" fill="#e879f9" opacity="0.60"/>
+<rect x="751.5" y="435.2" width="10.0" height="12.8" rx="1.5" fill="#e879f9" opacity="0.52"/>
+<rect x="764.0" y="401.2" width="10.0" height="46.8" rx="1.5" fill="#e879f9" opacity="0.82"/>
+<rect x="776.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#e879f9" opacity="0.89"/>
+<rect x="789.0" y="388.5" width="10.0" height="59.5" rx="1.5" fill="#e879f9" opacity="0.93"/>
+<rect x="801.5" y="392.8" width="10.0" height="55.2" rx="1.5" fill="#e879f9" opacity="0.89"/>
+<rect x="814.0" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#e879f9" opacity="1.00"/>
+<rect x="826.5" y="380.0" width="10.0" height="68.0" rx="1.5" fill="#e879f9" opacity="1.00"/>
+<rect x="839.0" y="405.5" width="10.0" height="42.5" rx="1.5" fill="#e879f9" opacity="0.78"/>
+<rect x="851.5" y="414.0" width="10.0" height="34.0" rx="1.5" fill="#e879f9" opacity="0.71"/>
+<rect x="864.0" y="443.8" width="10.0" height="4.2" rx="1.5" fill="#e879f9" opacity="0.45"/>
+<rect x="876.5" y="388.5" width="10.0" height="59.5" rx="1.5" fill="#e879f9" opacity="0.93"/>
+<rect x="889.0" y="414.0" width="10.0" height="34.0" rx="1.5" fill="#e879f9" opacity="0.71"/>
+<rect x="901.5" y="397.0" width="10.0" height="51.0" rx="1.5" fill="#e879f9" opacity="0.85"/>
+<text x="506" y="470" class="small">Fresh 8-byte salt → zero keystream reuse, totally new tune!</text>
+</svg>

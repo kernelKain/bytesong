@@ -4,3 +4,4 @@ AGENTS.md
 __pycache__/
 *.wav
 !examples/*.wav
+tests/manual_samples/

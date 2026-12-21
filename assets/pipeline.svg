@@ -1,63 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 380" width="1240" height="380" role="img" aria-label="bytesong encode and decode pipeline">
-<style>.s{font:400 12px "DejaVu Sans", Inter, "Segoe UI", Helvetica, Arial, sans-serif;fill:#94a3b8} .b{font:700 16px "DejaVu Sans", Inter, "Segoe UI", Helvetica, Arial, sans-serif;fill:#e2e8f0} .m{font:400 11px "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, monospace;fill:#94a3b8} .k{font:700 13px "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, monospace;fill:#e2e8f0} .l{font:600 12px "DejaVu Sans", Inter, "Segoe UI", Helvetica, Arial, sans-serif;fill:#e2e8f0}</style>
-<rect x="1" y="1" width="1238" height="378" rx="12" fill="#0b1120" stroke="#334155" stroke-width="1.5"/>
-<text x="24" y="34" class="b">How bytesong works: bytes in, song out, the same bytes back</text>
-<text x="24" y="56" class="s">One Python file, standard library only. The decoder reads only the melody; chords, drums and phrasing are free decoration.</text>
-<defs><marker id="afb923c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fb923c"/></marker></defs>
-<defs><marker id="a38bdf8" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#38bdf8"/></marker></defs>
-<text x="24" y="86" class="m" style="fill:#fb923c">ENCODE</text>
-<rect x="24" y="94" width="216" height="74" rx="10" fill="#111827" stroke="#fb923c" stroke-width="1.4"/>
-<text x="38" y="118" class="l" style="font-size:14px">1. Read</text>
-<text x="38" y="138" class="s">file, stdin, or -t text</text>
-<text x="38" y="156" class="s">0 to 64 KB</text>
-<path d="M243 131.0H258" stroke="#fb923c" stroke-width="2" marker-end="url(#afb923c)"/>
-<rect x="262" y="94" width="216" height="74" rx="10" fill="#111827" stroke="#fb923c" stroke-width="1.4"/>
-<text x="276" y="118" class="l" style="font-size:14px">2. Pack</text>
-<text x="276" y="138" class="s">zlib only if it shrinks</text>
-<text x="276" y="156" class="s">optional --key lock</text>
-<path d="M481 131.0H496" stroke="#fb923c" stroke-width="2" marker-end="url(#afb923c)"/>
-<rect x="500" y="94" width="216" height="74" rx="10" fill="#111827" stroke="#fb923c" stroke-width="1.4"/>
-<text x="514" y="118" class="l" style="font-size:14px">3. Header</text>
-<text x="514" y="138" class="s">16 bytes: length, CRC32</text>
-<text x="514" y="156" class="s">mood, tempo, lock flags</text>
-<path d="M719 131.0H734" stroke="#fb923c" stroke-width="2" marker-end="url(#afb923c)"/>
-<rect x="738" y="94" width="216" height="74" rx="10" fill="#111827" stroke="#fb923c" stroke-width="1.4"/>
-<text x="752" y="118" class="l" style="font-size:14px">4. Compose</text>
-<text x="752" y="138" class="s">4 bits = 1 of 16 notes</text>
-<text x="752" y="156" class="s">+ chords + drums</text>
-<path d="M957 131.0H972" stroke="#fb923c" stroke-width="2" marker-end="url(#afb923c)"/>
-<rect x="976" y="94" width="216" height="74" rx="10" fill="#111827" stroke="#fb923c" stroke-width="1.4"/>
-<text x="990" y="118" class="l" style="font-size:14px">5. Write</text>
-<text x="990" y="138" class="s">16-bit mono .wav</text>
-<text x="990" y="156" class="s">16 kHz PCM</text>
-<text x="24" y="200" class="m" style="fill:#38bdf8">DECODE</text>
-<rect x="24" y="208" width="216" height="74" rx="10" fill="#111827" stroke="#38bdf8" stroke-width="1.4"/>
-<text x="38" y="232" class="l" style="font-size:14px">10. Output</text>
-<text x="38" y="252" class="s">exact bytes to a file</text>
-<text x="38" y="270" class="s">or text to stdout</text>
-<path d="M259 245.0H244" stroke="#38bdf8" stroke-width="2" marker-end="url(#a38bdf8)"/>
-<rect x="262" y="208" width="216" height="74" rx="10" fill="#111827" stroke="#38bdf8" stroke-width="1.4"/>
-<text x="276" y="232" class="l" style="font-size:14px">9. Check</text>
-<text x="276" y="252" class="s">unlock, bounded unzip</text>
-<text x="276" y="270" class="s">CRC32 must match</text>
-<path d="M497 245.0H482" stroke="#38bdf8" stroke-width="2" marker-end="url(#a38bdf8)"/>
-<rect x="500" y="208" width="216" height="74" rx="10" fill="#111827" stroke="#38bdf8" stroke-width="1.4"/>
-<text x="514" y="232" class="l" style="font-size:14px">8. Listen</text>
-<text x="514" y="252" class="s">Goertzel on 16 bins</text>
-<text x="514" y="270" class="s">per note, core only</text>
-<path d="M735 245.0H720" stroke="#38bdf8" stroke-width="2" marker-end="url(#a38bdf8)"/>
-<rect x="738" y="208" width="216" height="74" rx="10" fill="#111827" stroke="#38bdf8" stroke-width="1.4"/>
-<text x="752" y="232" class="l" style="font-size:14px">7. Header</text>
-<text x="752" y="252" class="s">read 32 header notes</text>
-<text x="752" y="270" class="s">learn tempo and mood</text>
-<path d="M973 245.0H958" stroke="#38bdf8" stroke-width="2" marker-end="url(#a38bdf8)"/>
-<rect x="976" y="208" width="216" height="74" rx="10" fill="#111827" stroke="#38bdf8" stroke-width="1.4"/>
-<text x="990" y="232" class="l" style="font-size:14px">6. Read</text>
-<text x="990" y="252" class="s">validate WAV first</text>
-<text x="990" y="270" class="s">before using memory</text>
-<path d="M1084.0 170V206" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 4"/>
-<text x="1092.0" y="192" class="m">any lossless copy</text>
-<text x="24" y="350" class="s">• Survives ±512 LSB of noise on every sample</text>
-<text x="434" y="350" class="s">• Bad input: typed error, exit 1, no traceback</text>
-<text x="844" y="350" class="s">• Same file → same song; changed file → different song</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 420" width="1160" height="420" role="img" aria-label="Bytesong encode and decode pipeline">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162033"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+
+    <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9z" fill="#fb923c"/>
+    </marker>
+    <marker id="arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9z" fill="#38bdf8"/>
+    </marker>
+    <linearGradient id="wav-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+
+  </defs>
+  <style>
+    .title { font: 700 18px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #f8fafc; letter-spacing: -0.2px; }
+    .sub   { font: 400 12.5px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .lbl   { font: 600 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #e2e8f0; }
+    .cap   { font: 600 10.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; letter-spacing: 0.8px; }
+    .mono  { font: 400 12.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #e2e8f0; }
+    .mxs   { font: 400 10.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #94a3b8; }
+    .mbold { font: 700 12.5px "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #f8fafc; }
+  </style>
+  <rect x="1" y="1" width="1158" height="418" rx="16" fill="url(#bg)" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="32" y="42" class="title">How Bytesong Works — Encode &amp; Decode Architecture</text>
+  <text x="32" y="64" class="sub">Every 4 bits map to an orthogonal 25 Hz-grid pitch. Chords and drums stay outside the Goertzel decode window.</text>
+  <rect x="32" y="88" width="84" height="22" rx="11" fill="#431407" stroke="#fb923c" stroke-width="1"/>
+  <text x="74" y="103" text-anchor="middle" class="cap" fill="#fb923c">ENCODE</text>
+  <rect x="32" y="226" width="84" height="22" rx="11" fill="#082f49" stroke="#38bdf8" stroke-width="1"/>
+  <text x="74" y="241" text-anchor="middle" class="cap" fill="#38bdf8">DECODE</text>
+  <rect x="32" y="118" width="200" height="86" rx="12" fill="url(#card)" stroke="#fb923c" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="44" y="130" width="26" height="18" rx="6" fill="#fb923c" fill-opacity="0.18"/>
+  <text x="57" y="143" text-anchor="middle" class="cap" fill="#fb923c">01</text>
+  <text x="78" y="143" class="lbl" style="font-size:13.5px">Read Input</text>
+  <text x="46" y="169" class="sub" style="font-size:11.5px">File, stdin (-), or -t text</text>
+  <text x="46" y="188" class="mxs">0 to 64 KB cap</text>
+  <line x1="235" y1="161.0" x2="253" y2="161.0" stroke="#fb923c" stroke-width="2" marker-end="url(#arr-o)"/>
+  <rect x="258" y="118" width="200" height="86" rx="12" fill="url(#card)" stroke="#fb923c" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="270" y="130" width="26" height="18" rx="6" fill="#fb923c" fill-opacity="0.18"/>
+  <text x="283" y="143" text-anchor="middle" class="cap" fill="#fb923c">02</text>
+  <text x="304" y="143" class="lbl" style="font-size:13.5px">Pack &amp; Lock</text>
+  <text x="272" y="169" class="sub" style="font-size:11.5px">zlib -9 (only if smaller)</text>
+  <text x="272" y="188" class="mxs">Optional PBKDF2 --key</text>
+  <line x1="461" y1="161.0" x2="479" y2="161.0" stroke="#fb923c" stroke-width="2" marker-end="url(#arr-o)"/>
+  <rect x="484" y="118" width="200" height="86" rx="12" fill="url(#card)" stroke="#fb923c" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="496" y="130" width="26" height="18" rx="6" fill="#fb923c" fill-opacity="0.18"/>
+  <text x="509" y="143" text-anchor="middle" class="cap" fill="#fb923c">03</text>
+  <text x="530" y="143" class="lbl" style="font-size:13.5px">16-B Header</text>
+  <text x="498" y="169" class="sub" style="font-size:11.5px">Version, flags, CRC8</text>
+  <text x="498" y="188" class="mxs">Lengths + payload CRC32</text>
+  <line x1="687" y1="161.0" x2="705" y2="161.0" stroke="#fb923c" stroke-width="2" marker-end="url(#arr-o)"/>
+  <rect x="710" y="118" width="200" height="86" rx="12" fill="url(#card)" stroke="#fb923c" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="722" y="130" width="26" height="18" rx="6" fill="#fb923c" fill-opacity="0.18"/>
+  <text x="735" y="143" text-anchor="middle" class="cap" fill="#fb923c">04</text>
+  <text x="756" y="143" class="lbl" style="font-size:13.5px">Synthesize</text>
+  <text x="724" y="169" class="sub" style="font-size:11.5px">4 bits → 1 of 16 tones</text>
+  <text x="724" y="188" class="mxs">DNA chords + attack drums</text>
+  <line x1="913" y1="161.0" x2="928" y2="161.0" stroke="#fb923c" stroke-width="2" marker-end="url(#arr-o)"/>
+  <rect x="936" y="118" width="192" height="224" rx="14" fill="url(#wav-grad)" stroke="#a855f7" stroke-width="1.6" filter="url(#shadow)"/>
+  <rect x="982" y="134" width="100" height="22" rx="11" fill="#3b0764" stroke="#c084fc" stroke-width="1"/>
+  <text x="1032" y="149" text-anchor="middle" class="cap" fill="#e9d5ff">.WAV AUDIO</text>
+  <polyline points="956.0,204.0 960.3,205.2 964.6,208.1 968.9,210.9 973.2,211.4 977.5,208.3 981.8,201.9 986.1,194.1 990.4,187.7 994.7,185.7 999.0,189.7 1003.3,199.0 1007.6,211.1 1011.9,222.2 1016.2,228.4 1020.5,227.4 1024.8,219.1 1029.1,205.9 1033.4,192.1 1037.7,182.0 1042.0,178.7 1046.3,183.0 1050.6,193.2 1054.9,205.9 1059.2,216.8 1063.5,222.8 1067.8,222.5 1072.1,216.9 1076.4,208.6 1080.7,200.8 1085.0,196.0 1089.3,195.1 1093.6,197.4 1097.9,201.0 1102.2,203.7 1106.5,204.0" fill="none" stroke="#c084fc" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="1032" y="256" text-anchor="middle" class="lbl" style="font-size:13px">16-bit Mono PCM</text>
+  <text x="1032" y="276" text-anchor="middle" class="mxs">16 kHz · Lossless</text>
+  <text x="1032" y="298" text-anchor="middle" class="mxs">Playable chiptune</text>
+  <text x="1032" y="316" text-anchor="middle" class="mxs">Survives ±512 LSB noise</text>
+  <line x1="933" y1="299.0" x2="918" y2="299.0" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-c)"/>
+  <rect x="32" y="256" width="200" height="86" rx="12" fill="url(#card)" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="44" y="268" width="26" height="18" rx="6" fill="#38bdf8" fill-opacity="0.18"/>
+  <text x="57" y="281" text-anchor="middle" class="cap" fill="#38bdf8">08</text>
+  <text x="78" y="281" class="lbl" style="font-size:13.5px">Output Bytes</text>
+  <text x="46" y="307" class="sub" style="font-size:11.5px">Write -o file or UTF-8</text>
+  <text x="46" y="326" class="mxs">Bit-for-bit exact match</text>
+  <rect x="258" y="256" width="200" height="86" rx="12" fill="url(#card)" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="270" y="268" width="26" height="18" rx="6" fill="#38bdf8" fill-opacity="0.18"/>
+  <text x="283" y="281" text-anchor="middle" class="cap" fill="#38bdf8">07</text>
+  <text x="304" y="281" class="lbl" style="font-size:13.5px">Verify &amp; Unzip</text>
+  <text x="272" y="307" class="sub" style="font-size:11.5px">Unlock, bounded zlib cap</text>
+  <text x="272" y="326" class="mxs">CRC32 integrity check</text>
+  <line x1="255" y1="299.0" x2="237" y2="299.0" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-c)"/>
+  <rect x="484" y="256" width="200" height="86" rx="12" fill="url(#card)" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="496" y="268" width="26" height="18" rx="6" fill="#38bdf8" fill-opacity="0.18"/>
+  <text x="509" y="281" text-anchor="middle" class="cap" fill="#38bdf8">06</text>
+  <text x="530" y="281" class="lbl" style="font-size:13.5px">Goertzel DSP</text>
+  <text x="498" y="307" class="sub" style="font-size:11.5px">16-bin energy detection</text>
+  <text x="498" y="326" class="mxs">Parseval early exit</text>
+  <line x1="481" y1="299.0" x2="463" y2="299.0" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-c)"/>
+  <rect x="710" y="256" width="200" height="86" rx="12" fill="url(#card)" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="722" y="268" width="26" height="18" rx="6" fill="#38bdf8" fill-opacity="0.18"/>
+  <text x="735" y="281" text-anchor="middle" class="cap" fill="#38bdf8">05</text>
+  <text x="756" y="281" class="lbl" style="font-size:13.5px">Read Header</text>
+  <text x="724" y="307" class="sub" style="font-size:11.5px">Fixed-tempo 32 notes</text>
+  <text x="724" y="326" class="mxs">Auto-detect mood &amp; tempo</text>
+  <line x1="707" y1="299.0" x2="689" y2="299.0" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-c)"/>
+  <rect x="32" y="366" width="1096" height="32" rx="8" fill="#0f172a" stroke="#1e293b"/>
+  <text x="580" y="386" text-anchor="middle" class="mxs" fill="#cbd5e1">Zero external dependencies · 299 / 300 counted Sprint lines · Decoder ignores chords &amp; drums so older v1.3–v1.7 tracks stay compatible</text>
 </svg>

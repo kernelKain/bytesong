@@ -1,48 +1,160 @@
 # Changelog
 
-All notable changes to `bytesong` during the Code Olympics — Winter Championship 2026 (Sprint lane) build window.
+Notable changes to bytesong during the Code Olympics — Winter Championship
+2026 Sprint build. Test results and line counts below are snapshots from
+each release.
 
 ## v1.8 — 2026-12-21
-- **Readable Musical DNA:** `play` shows the song's progression and groove by name in its title (for example `Lo-Fi Jazz + Boom-Bap`) instead of `dna p3·b1`, and `inspect` has a new `DNA` row. Only `--slow` songs name a groove, because only they play drums.
-- **Melody line in `play`:** a new `NOTE` row draws the pitch of every note heard so far as a scrolling line (last 66 notes). The box is now 7 rows tall and redraws by moving up 7 rows.
-- **Docs and images:** the README is rewritten in plainer language around what judges need: lane, line count, run commands, decisions, bad-input handling, tests, limits and AI use. New images come from real program output and real song data: the `play` screen, a locked-postcard session, a note-by-note map of `chill_lofi_rain.wav`, the anatomy of one `--slow` note, a four-mood frequency plan, and an updated pipeline. Two diagrams that still showed the pre-v1.7 bass line were removed.
-- **Verification (`42/42` tests, `299 / 300` lines, `0` penalties):** new test for DNA names (including the 4 showcase tracks) and the growing `NOTE` row. The line-budget test now checks the official 300-line limit instead of the earlier 295 internal cap.
+
+- **Musical DNA names.** `inspect` gained a `DNA` row that names the chord
+  progression and, for `--slow` songs, the drum groove. The `--slow` playback
+  title now shows names such as `Lo-Fi Jazz + Boom-Bap` instead of `p3·b1`.
+- **Melody in the visualizer.** The new `NOTE` row traces the last 66 pitches.
+  The display is now seven rows tall and redraws in place on a terminal.
+- **Documentation.** Rewrote the README around the Sprint rules, how to run
+  the codec, design decisions, error handling, tests, limits, and AI use.
+  Added visuals from actual output and song data: the playback screen, a
+  locked session, the `chill_lofi_rain.wav` song map, slow-note anatomy, mood
+  frequencies, and an updated pipeline. Removed two outdated bass diagrams.
+- **Verification.** 42/42 tests passed; 299 of 300 counted lines, with no
+  width penalties. Added coverage for the DNA names of the four showcase tracks
+  and the growing `NOTE` row. The budget test now uses the official 300-line
+  limit instead of the earlier 295-line internal cap.
 
 ## v1.7 — 2026-12-21
-- **One synth for every tempo:** `--musical` and `--fast` now play the same file-unique two-note Musical DNA chord pads as `--slow`, replacing the single bass note and the `100 Hz` kick. `MOODS` entries are `(scale, harmonics, colour, drum kit)`. Files from earlier releases still decode bit-exact because the decoder ignores the accompaniment.
-- **Musical polish:** the 32-note header now plays over the song's first chord (intro pad), bar downbeats are accented (`1.0×` vs `0.85×`), the final bar fades to `0.5×`, and each mood has its own `--slow` drum kit (kick pitch, snare noise share, hat decay). The 4 `--slow` showcase tracks were regenerated from their own messages (same CRC32 DNA and durations).
-- **Live karaoke in `play`/`demo`:** a `TEXT` row types out an open song's decoded message in step with the notes. Locked songs show `[locked]` and are never decoded, and control bytes are shown as spaces so binary payloads cannot inject terminal escapes.
-- **Windows audio:** `play` uses a child Python running stdlib `winsound` when no other player is available on Windows (mocked tests only).
-- **Robustness:** `e song.wav` without `-o` writes `song.bytesong.wav` instead of overwriting its input; a reader closing the pipe early (`d song.wav | head`) exits `1` silently instead of printing `BrokenPipeError`; Ctrl+C exits `130` with no traceback; stdlib `wave`'s bare `RuntimeError` on chunk sizes that point past the end of the file is now a typed `error: format` (found by the new fuzz test).
-- **Removed:** `--ascii` (colour already turns off on pipes, redirects, and `NO_COLOR=1`; the pitch roll still falls back to ASCII on non-UTF-8 terminals) and the legacy test-only aliases (`GOERTZEL_COEFFS`, `LOFI_COEFFS`, `BASS_FREQS`, `LOFI_BASS`, `FrameHeader.lofi`, `lofi=`).
-- **Verification (`41/41` tests, `295 / 300` lines, `0` penalties):** seeded 500-case hostile-WAV fuzz (`tests/test_fuzz.py`), exhaustive chord-pad Parseval proof (65 tables), accent/fade gain invariance, per-mood drum zero-crosstalk, karaoke/locked/binary `play`, mocked `winsound`, overwrite guard, Ctrl+C and closed-pipe tests. Free `#` why-comments now explain the DSP, framing, and security decisions in `bytesong.py`.
+
+- **Chord pads at every tempo.** `--musical` and `--fast` now use the same
+  two-note progressions as `--slow`, replacing the single bass note and
+  100 Hz kick. `MOODS` entries now hold the scale, harmonics, color, and drum
+  kit. Older files still decode bit-exactly because the decoder ignores the
+  accompaniment.
+- **Arrangement.** The header plays over the first chord. Bar downbeats are
+  accented (`1.0×` versus `0.85×`), and the fade factor reaches `0.5×` at the
+  end. Each mood has its own slow drum kit. The four showcase tracks were
+  regenerated from the same messages, keeping their CRC32-based DNA and
+  durations.
+- **Karaoke.** `play` and `demo` reveal an open song's message as it plays.
+  Locked tracks show `[locked]` without decoding the payload; non-printable
+  characters appear as spaces instead of reaching the terminal.
+- **Windows audio.** Playback falls back to a child Python process using
+  the standard library's `winsound`. This fallback was tested with a mock.
+- **CLI fixes.** `e song.wav` without `-o` writes `song.bytesong.wav` instead
+  of overwriting the input. A closed stdout pipe exits silently with `1`;
+  Ctrl+C exits with `130` and no traceback. Invalid WAV chunk sizes that
+  raised `RuntimeError` now return `error: format`.
+- **Removed.** Dropped `--ascii` because pipes, redirects, and `NO_COLOR=1`
+  already disable color. The pitch roll still falls back to ASCII on
+  non-UTF-8 terminals. Removed the legacy test-only aliases `GOERTZEL_COEFFS`,
+  `LOFI_COEFFS`, `BASS_FREQS`, `LOFI_BASS`, `FrameHeader.lofi`, and `lofi=`.
+- **Verification.** 41/41 tests passed; 295 of 300 counted lines, with no
+  width penalties. Coverage included 500 seeded malformed WAVs, 65 chord
+  and timing tables, accent and fade invariance, drum isolation, karaoke
+  for open and locked files, binary text handling, mocked `winsound`, and
+  the CLI fixes above. Added comments explaining the DSP, framing, and
+  security decisions without increasing the counted lines.
+
 ## v1.6 — 2026-12-21
-- **Slow Groovy Tempo (`--slow`, `150 ms/note`), Attack-Window Drums, & File-Unique Musical DNA (`v3`/`v4` Header):** Added `N_SLOW = 2400` (`0..399` attack, `400..1039` clean Goertzel core, `1040..2399` mood-specific release tails), synthesized pitch-swept 808 Kick (`150 → 45 Hz`), LCG noise+body Snare, and metallic Hi-Hat strictly in `0..399` (`0` sample diff in the decode window), and `orig_crc32`-seeded Musical DNA (`4` two-note `< 500 Hz` orthogonal chord progressions, `4` eight-step drum grooves, and lossless chord-following melodic transposition `(n ± bar_shift) & 15`) with zero extra header bytes and 100% `v1`/`v2` compatibility. Inline `-t` postcards auto-default to `--slow`; files stay `--musical`.
-- **Short CLI Aliases, Optional `-o`, `demo` Jukebox, & 24-Bit Drum-Pad Visualizer (`295 / 300` lines, `0` penalties):** Added one-letter aliases (`e`, `d`, `v`, `i`, `p`), optional `-o` smart defaults (`postcard.wav` / `<stem>.wav`), built-in `demo [num|name]` interactive/non-TTY-safe jukebox over `examples/*.wav`, and upgraded `play` with a 3-stop 24-bit gradient 16-bar EQ, live `[KICK] [SNARE] [HAT]` drum pads, chord Hz, groove pattern, and musical DNA tag (`<= 80` visible cols, zero ANSI on pipes/`--ascii`/`NO_COLOR`).
-- **Curated `--slow` Showcase Gallery & Expanded Verification (`37/37` tests):** Added 4 curated `--slow` tracks (`musicbox_bright.wav`, `chill_lofi_rain.wav`, `arcade_boss_8bit.wav`, `midnight_synthwave.wav` — showcasing all 4 moods × 4 progressions × 4 grooves alongside the 5 existing `v1`/`v2` tracks), expanded `0`-line `tests/` to 37 cases covering `v3`/`v4` framing, attack-window drum zero-crosstalk, exhaustive `--slow` Parseval & `±512` LSB noise proofs, aliases, `demo` jukebox, and drum-pad deck, and synced `README.md`, `SPEC.md`, and `examples/README.md`.
+
+- **Slow tempo.** Added `--slow` at 150 ms per note (2,400 samples), with a
+  400-sample attack, 640-sample decoder core, and 1,360-sample release.
+  The pitch-swept kick (150 to 45 Hz), noise-and-tone snare, and metallic
+  hi-hat are confined to the attack, leaving the core unchanged.
+- **Musical DNA.** Wire versions `v3` and `v4` use `orig_crc32` to select
+  one of four two-note chord progressions below 500 Hz and one of four
+  eight-step drum grooves. The `--slow` melody follows the chord through
+  reversible nibble shifts. No new header bytes were needed; `v1` and `v2`
+  WAVs still decode.
+- **CLI and playback.** Added `e`, `d`, `v`, `i`, and `p` aliases and made
+  `encode -o` optional (`postcard.wav` or `<stem>.wav`). Inline text defaults
+  to `--slow`, while file input stays `--musical`. Added the `demo` jukebox for
+  `examples/*.wav`, with a non-interactive listing when piped. The visualizer
+  gained a three-stop, 24-bit gradient spectrum, drum pads, chord frequencies,
+  the groove pattern, and a DNA tag. The display stays within 80 columns,
+  without ANSI in pipes, with `--ascii`, or with `NO_COLOR=1`.
+- **Showcase.** Added `musicbox_bright.wav`, `chill_lofi_rain.wav`,
+  `arcade_boss_8bit.wav`, and `midnight_synthwave.wav` alongside five existing
+  songs. The new tracks cover all four moods, progressions, and grooves.
+  Updated the README, specification, and examples guide.
+- **Verification.** 37/37 tests passed; 295 of 300 counted lines, with no
+  width penalties. Added coverage for `v3`/`v4` framing, attack-only drums,
+  slow-mode bin separation and recovery under noise up to `±512` LSB, aliases,
+  `demo`, and the visualizer.
 
 ## v1.5 — 2026-12-21
-- **4 Orthogonal Audio Moods + `100 Hz` Rhythmic Kick (`v1`/`v2` Header):** Refactored scales into table-driven `MOODS` and added `8bit` (NES odd harmonics `0.10*sin(3w) + 0.05*sin(5w)` + walking bass + beat-1/3 `100 Hz` kick) and `synth` (`50 Hz`-grid scale + sub-bass + beat-1 `100 Hz` kick, `100.0:1` margin in both `--musical` and `--fast`) using backward-compatible `VERSION = 2` (`v1` `examples/*.wav` stay 100% compatible).
-- **100%-Stdlib ANSI Mood Cards & Live 20 FPS Beat Visualizer (`play` / `encode --play`):** Added 78-col mood-tinted 24-bit ANSI boxed cards on UTF-8 TTYs (automatically emitting zero ANSI escape codes on pipes, `--ascii`, or `NO_COLOR=1`) and `play <wav>` / `encode --play` rendering a real-time 16-bar Goertzel spectrum, winning Hz, chord bass, beat pulse, and progress bar synced to optional OS audio playback (`afplay`/`pw-play`/`aplay`/`ffplay`, `[silent]` fallback) inside **`295 / 300`** counted lines (`0` width penalties).
-- **Expanded `0`-Line Verification & Examples (`33/33` tests):** Upgraded Parseval proof to all `784` mood/tempo/chord/kick configs (with `100 Hz` kick verification), expanded `±2..±512` LSB noise sweep across all 4 moods, added ANSI/`NO_COLOR` and `play`/`encode --play` tests, and added playable `examples/arcade_8bit.wav` and `examples/dream_synth.wav`.
+
+- **Four audio moods.** Added `8bit` and `synth` alongside `bright` and
+  `lofi`, and moved the settings into `MOODS`. `8bit` used NES-style third
+  and fifth harmonics (`0.10` and `0.05`), walking bass, and a 100 Hz kick
+  on beats 1 and 3. `synth` used a 50 Hz frequency grid, sub-bass, and a 100 Hz
+  kick on beat 1. The `synth` margin was at least `100.0:1` at both tempos.
+  Wire version `v2` added the two moods while preserving `v1` playback and
+  decoding.
+- **Terminal playback.** Added 78-column, 24-bit ANSI result cards on UTF-8
+  terminals and a 20 FPS visualizer via `play` or `encode --play`. It showed
+  a 16-bar Goertzel spectrum, winning frequency, chord bass, beat pulse, and
+  progress. Audio used an optional OS player (`afplay`, `pw-play`, `aplay`,
+  or `ffplay`), with a `[silent]` fallback. Pipes, `--ascii`, and `NO_COLOR=1`
+  disabled ANSI.
+- **Examples.** Added `arcade_8bit.wav` and `dream_synth.wav`.
+- **Verification.** 33/33 tests passed; 295 of 300 counted lines, with no
+  width penalties. Tested 784 mood, tempo, chord, and kick combinations,
+  noise from `±2` to `±512` LSB across all four moods, terminal color, and
+  playback through both commands.
 
 ## v1.4 — 2026-12-21
-- **UNIX Pipe & Silent Passphrase Ergonomics:** Added raw `stdin` input (`encode -` / `verify -`, bounded at `65,537 B` with `<stdin>` Swiss display label) and silent stdlib `getpass.getpass` prompting (`--key -`, rejecting empty passphrases with `error: locked`) while trimming `bytesong.py` from `294` → **`292 / 300`** counted lines and adding standalone DSP/security *why*-comments.
-- **Expanded `0`-Line Verification Suite (`30/30` tests):** Added `±2..±512` LSB noise-tolerance sweep (wiping up to 10 LSBs per sample), permanent exhaustive 272-config Parseval proof, real OS subprocess CLI (`exit 0/1/2`), committed `examples/*.wav` verification, `encode -`/`--key -` tests, Python `3.10` AST checks across all `tests/*.py`, and fixed a `6.25%` `--fast` bass-measurement test flake.
-- **Visual & README Polish:** Added `assets/bright_vs_lofi.svg` comparing both orthogonal scales and the `< 500 Hz` bass band, fixed SVG text bounds/spacing across all 4 diagrams, and added a "Listen First" guide and anti-steganography comparison table to `README.md`.
+
+- **Pipe input.** `encode -` and `verify -` accept raw stdin, read at most
+  65,537 bytes to detect oversized input, and label it `<stdin>` in the
+  results.
+- **Silent passphrase prompt.** `--key -` uses the standard library's
+  `getpass` prompt. Empty passphrases return `error: locked`.
+- **Documentation.** Added a bright/lofi frequency diagram, fixed text
+  spacing in all four diagrams, and added a listening guide and a comparison
+  with steganography. Added comments on the DSP and security choices.
+- **Verification.** 30/30 tests passed; counted lines fell from 294 to 292
+  of 300. Added noise sweeps from `±2` to `±512` LSB, 272 Parseval cases, CLI
+  subprocess exit-code tests (`0`, `1`, and `2`), example WAV verification,
+  stdin and passphrase tests, and Python 3.10 syntax checks for tests. Fixed
+  an intermittent `--fast` bass-measurement check.
 
 ## v1.3 — 2026-12-20
-- **Musical Secret Postcards:** Added inline `-t` / `--text` input on `encode` and direct UTF-8 `stdout` output on `decode` when `-o` is omitted (with a clean `error: format` guard for non-UTF-8 binary payloads).
-- **Passphrase Locking (`--key`):** Activated `FLAG_LOCKED = 0x08` with an 8-byte random salt (`os.urandom(8)`), `PBKDF2-HMAC-SHA256` (`50,000` iterations), and counter-mode SHA-256 XOR stream; fast-fails missing keys with `error: locked` before body demodulation.
-- **Lo-Fi Mood (`--mood bright|lofi`):** Activated `FLAG_LOFI = 0x04` using an orthogonal Minor Pentatonic scale (`500..4000 Hz`) and `i–VI–III–VII` bass (`250, 200, 300, 450 Hz`) with `69.4:1` (`--musical`) / `20.8:1` (`--fast`) Goertzel separation.
-- **Modular Test Suite & Documentation:** Split `tests/` into 5 focused modules (`helpers.py`, `test_framing.py`, `test_acoustic.py`, `test_cli_adversarial.py`, `test_sprint_budget.py`, 25/25 passing) and added `SPEC.md`, `CHANGELOG.md`, real-data `assets/*.svg`, and playable `examples/*.wav` (`0` extra counted Sprint lines; `bytesong.py` at `294 / 300` lines, with steady-center `320`-sample Goertzel probe + `640`-sample fallback).
+
+- **Text postcards.** `encode -t` (`--text`) accepts inline text. `decode`
+  without `-o` writes UTF-8 to stdout; non-UTF-8 payloads return
+  `error: format`.
+- **Passphrase locking.** `--key` sets `FLAG_LOCKED` (`0x08`) and stores an
+  8-byte random salt before the locked data. The format uses
+  PBKDF2-HMAC-SHA256 (50,000 iterations) and a counter-mode SHA-256 XOR
+  stream. A missing key returns `error: locked` before body demodulation.
+- **Lo-fi mood.** `--mood lofi` uses `FLAG_LOFI` (`0x04`), a 500–4,000 Hz
+  minor pentatonic scale, and an `i–VI–III–VII` bass line (`250`, `200`,
+  `300`, `450` Hz). Goertzel bin separation was `69.4:1` in `--musical`
+  mode and `20.8:1` in `--fast` mode.
+- **Docs and tests.** Added this changelog, the wire specification, diagrams
+  from actual data, and playable WAVs. Split the test suite into five modules.
+- **Verification.** 25/25 tests passed; 294 of 300 counted lines, with no
+  counted lines added by documentation or tests. The decoder probes 320
+  samples from the note core, with a 640-sample fallback.
 
 ## v1.2 — 2026-12-20
-- **Two-Voice Chiptune Synth:** Layered an orthogonal `I–V–vi–IV` bassline (`300, 450, 250, 400 Hz`) and Nyquist-safe `0.12` 2nd harmonic onto body notes while keeping peak amplitude `<= 24,000` and click-free `0`-amplitude edges.
-- **Live Acoustic Proof:** Added the `MARGIN` row to `inspect` reporting the measured minimum winner/runner-up Goertzel energy ratio across inspected notes.
+
+- **Two-voice synthesis.** Added an `I–V–vi–IV` bass line (`300`, `450`,
+  `250`, `400` Hz) and a Nyquist-safe second harmonic at `0.12` amplitude.
+  Notes kept zero-amplitude edges and a peak of at most 24,000.
+- **Signal inspection.** The new `MARGIN` row reports the lowest
+  winner-to-runner-up Goertzel energy ratio across the inspected notes.
 
 ## v1.1 — 2026-12-20
-- **Adversarial Verification & Docs:** Added the 16-case adversarial evaluation matrix (`±2` LSB dither, zip-bomb bounds, truncated/corrupt WAVs, Sprint AST/line-budget checks) and judge-ready `README.md`.
+
+- **Adversarial checks.** Added 16 cases covering `±2` LSB dither,
+  decompression bounds, truncated or corrupt WAVs, and Sprint syntax and
+  line-budget rules.
+- **Documentation.** Added a README for Sprint judges.
 
 ## v1.0 — 2026-12-19
-- **Initial Codec & CLI:** Implemented the 16-byte self-checking binary header (`>2sBBIII`), auto raw-vs-`zlib` selection, 16-tone Just-Intonation pentatonic `.wav` synth, center-slice Goertzel demodulator, and 4-subcommand CLI (`encode`, `decode`, `verify`, `inspect`) with 64-note terminal pitch roll.
+
+- **First codec and CLI.** Added a 16-byte self-checking header (`>2sBBIII`),
+  automatic raw-or-zlib storage, a 16-tone just-intonation pentatonic WAV
+  synthesizer, and Goertzel decoding from the center of each note.
+  The CLI shipped with `encode`, `decode`, `verify`, and `inspect`, plus a
+  64-note terminal pitch roll.
